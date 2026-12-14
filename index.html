@@ -1,0 +1,2298 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paguyuban &amp; Silsilah Keluarga</title>
+<meta name="claude:search" content="Aplikasi paguyuban dan silsilah keluarga berbahasa Indonesia dengan login multi-peran (Admin, Pengurus, Anggota), pohon silsilah keluarga, manajemen aturan, anggota aktif, iuran tetap & uang konsumsi, arisan online 1 kali pengocokan, laporan lengkap, dan integrasi Firebase Firestore.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4fbfa;--bg2:#e6f6f3;--card:#ffffff;--ink:#16323a;--mute:#5d7a82;--line:#b6dcd6;--acc:#0d9488;--acc2:#0ea5a4;--gold:#f59e0b;--L:#0ea5e9;--P:#ec4899;--hit:#fff4c2;--shadow:0 1px 2px rgba(13,148,136,.12),0 6px 16px rgba(13,148,136,.10);--danger:#b3261e;--ok:#15803d;--warn:#b45309}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 'Nunito',system-ui,sans-serif;min-height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ---------- Auth / Login Screen ---------- */
+.login-wrap{min-height:100vh;display:grid;place-items:center;padding:20px 14px;background:radial-gradient(circle at 12% 18%,rgba(20,184,166,.20),transparent 38%),radial-gradient(circle at 88% 82%,rgba(56,189,248,.22),transparent 42%),linear-gradient(160deg,#ecfdf9 0%,#eff8ff 100%)}
+.login-card{width:min(450px,100%);background:var(--card);border:1px solid var(--line);border-radius:26px;padding:28px 24px 24px;box-shadow:0 18px 50px rgba(13,148,136,.16)}
+.login-head{text-align:center;margin-bottom:20px}
+.login-logo{width:62px;height:62px;border-radius:20px;margin:0 auto 12px;display:grid;place-items:center;font-size:30px;color:#fff;background:linear-gradient(135deg,#14b8a6,#0ea5e9);box-shadow:0 8px 20px rgba(13,148,136,.28)}
+.login-head h1{margin:0;font:700 24px/1.2 Poppins,sans-serif;color:var(--ink)}
+.login-head p{margin:6px 0 0;font-size:14px;color:var(--mute)}
+.pw-wrap{position:relative;display:flex;align-items:center}
+.pw-wrap input{padding-right:74px}
+.pw-toggle{position:absolute;right:8px;border:0;background:var(--bg2);color:var(--acc);border-radius:9px;padding:5px 10px;font-size:12px;font-weight:800;cursor:pointer}
+.demo-box{margin-top:16px;background:var(--bg);border:1px dashed var(--line);border-radius:16px;padding:12px 14px;font-size:13px}
+.demo-box summary{cursor:pointer;font-weight:800;color:var(--acc)}
+.demo-list{display:grid;gap:6px;margin-top:8px}
+.demo-item{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;border:1px solid var(--line);border-radius:11px;padding:7px 10px}
+.demo-item small{color:var(--mute);display:block;font-size:12px}
+.sync-pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:var(--bg2);color:var(--acc);border:1px solid var(--line)}
+.sync-pill.cloud{background:#dcfce7;color:#166534;border-color:#86efac}
+.sync-pill.err{background:#fee2e2;color:#991b1b;border-color:#fca5a5}
+.sync-dot{width:8px;height:8px;border-radius:50%;background:currentColor}
+
+/* ---------- App Navigation Shell ---------- */
+.app-nav{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:8px 14px}
+.app-nav .wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:10px;border:0;background:transparent;padding:2px 0;cursor:pointer;text-align:left}
+.brand-ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:20px;color:#fff;background:linear-gradient(135deg,#14b8a6,#0ea5e9);flex:none}
+.brand b{display:block;font:700 16px/1.15 Poppins,sans-serif;color:var(--ink)}
+.brand span{display:block;font-size:12px;color:var(--mute)}
+.nav-tabs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.nav-btn{border:1px solid transparent;background:transparent;border-radius:12px;padding:8px 13px;cursor:pointer;font-weight:800;font-size:14px;color:var(--mute);min-height:40px}
+.nav-btn:hover{background:var(--bg2);color:var(--ink)}
+.nav-btn[aria-current=page]{background:var(--acc);color:#fff;box-shadow:0 2px 8px rgba(13,148,136,.28)}
+.user-box{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.role-badge{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;padding:3px 9px;border-radius:999px;background:#e0f2fe;color:#0369a1}
+.role-badge.admin{background:#fef3c7;color:#92400e}
+.role-badge.pengurus{background:#dcfce7;color:#166534}
+.role-badge.anggota{background:#e0f2fe;color:#0369a1}
+.user-chip{display:flex;align-items:center;gap:7px;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:4px 10px 4px 8px;font-size:13px;font-weight:700}
+
+/* ---------- Home Launcher & Paguyuban Panels ---------- */
+.page-wrap{max-width:1200px;margin:0 auto;padding:18px 14px 70px}
+.hero-home{background:linear-gradient(135deg,#14b8a6 0%,#0ea5e9 100%);color:#fff;border-radius:24px;padding:24px 22px;margin-bottom:18px;position:relative;overflow:hidden;box-shadow:var(--shadow)}
+.hero-home::after{content:"";position:absolute;inset:0;opacity:.16;background-image:radial-gradient(circle at 18% 115%,#fff 0 28%,transparent 29%),radial-gradient(circle at 92% -15%,#fff 0 24%,transparent 25%);pointer-events:none}
+.hero-home h1{margin:4px 0 6px;font:700 clamp(22px,4vw,32px)/1.2 Poppins,sans-serif;position:relative;z-index:1}
+.hero-home p{margin:0;color:#ecfeff;max-width:740px;position:relative;z-index:1}
+.menu-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-bottom:20px}
+.menu-card{display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:22px;padding:20px 18px;cursor:pointer;box-shadow:var(--shadow);transition:transform .15s,border-color .15s;min-height:170px}
+.menu-card:hover{transform:translateY(-3px);border-color:var(--acc)}
+.menu-ic{width:50px;height:50px;border-radius:16px;display:grid;place-items:center;font-size:25px;margin-bottom:12px;color:#fff;background:linear-gradient(135deg,#14b8a6,#0ea5e9)}
+.menu-card.m-man .menu-ic{background:linear-gradient(135deg,#0d9488,#10b981)}
+.menu-card.m-ari .menu-ic{background:linear-gradient(135deg,#f59e0b,#f97316)}
+.menu-card.m-lap .menu-ic{background:linear-gradient(135deg,#6366f1,#0ea5e9)}
+.menu-card h2{margin:0 0 6px;font:700 20px/1.2 Poppins,sans-serif;color:var(--ink)}
+.menu-card p{margin:0 0 12px;font-size:14px;color:var(--mute);flex:1}
+.menu-go{font-size:13px;font-weight:800;color:var(--acc)}
+
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:18px}
+.kpi-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:var(--shadow)}
+.kpi-card small{display:block;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+.kpi-card b{display:block;font:700 22px/1.25 Poppins,sans-serif;color:var(--ink);margin-top:4px}
+.kpi-card span{display:block;font-size:13px;color:var(--mute);margin-top:2px}
+
+.sec-head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.sec-head h1{margin:0;font:700 25px/1.2 Poppins,sans-serif}
+.sec-head p{margin:2px 0 0;color:var(--mute);font-size:14px}
+.subtabs{display:inline-flex;flex-wrap:wrap;gap:6px;background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:5px;margin-bottom:16px;max-width:100%}
+.subtab{border:0;background:transparent;padding:7px 13px 7px 9px;border-radius:12px;cursor:pointer;font-weight:800;font-size:14px;color:var(--mute);display:inline-flex;align-items:center;gap:8px;transition:background .15s,color .15s,transform .12s}
+.subtab:hover:not([aria-selected=true]){background:rgba(255,255,255,.75);color:var(--ink)}
+.subtab-ic{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;flex:none;background:rgba(13,148,136,.12);color:var(--acc);transition:background .15s,color .15s}
+.subtab-ic svg{width:15px;height:15px;display:block}
+.subtab[aria-selected=true]{background:var(--acc);color:#fff;box-shadow:0 2px 8px rgba(13,148,136,.28)}
+.subtab[aria-selected=true] .subtab-ic{background:rgba(255,255,255,.22);color:#fff}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;box-shadow:var(--shadow);margin-bottom:16px}
+.panel h2{margin:0 0 6px;font:700 19px/1.25 Poppins,sans-serif}
+.panel h3{margin:0 0 6px;font:700 16px/1.25 Poppins,sans-serif}
+.panel-head{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.info-banner{background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;border-radius:14px;padding:10px 14px;font-size:14px;margin-bottom:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.info-banner.warn{background:#fffbeb;border-color:#fde68a;color:#92400e}
+.info-banner.ok{background:#f0fdf4;border-color:#bbf7d0;color:#166534}
+
+.list-cards{display:grid;gap:10px}
+.item-box{border:1px solid var(--line);background:var(--bg);border-radius:16px;padding:14px;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between}
+.item-box h3{margin:0 0 4px;font:700 16px/1.3 Poppins,sans-serif}
+.item-box p{margin:0;font-size:14px;color:var(--ink)}
+.meta-line{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;font-size:12px;color:var(--mute)}
+.tag-pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:800;background:var(--bg2);color:var(--acc);border:1px solid var(--line)}
+.tag-pill.ok{background:#dcfce7;color:#166534;border-color:#86efac}
+.tag-pill.warn{background:#fef3c7;color:#92400e;border-color:#fde68a}
+.tag-pill.off{background:#f1f5f9;color:#475569;border-color:#cbd5e1}
+
+.tbl-wrap{overflow:auto;border:1px solid var(--line);border-radius:14px;background:#fff}
+table.tbl{width:100%;border-collapse:collapse;font-size:14px;min-width:620px}
+table.tbl th,table.tbl td{padding:10px 12px;border-bottom:1px solid #e2f2ef;text-align:left;vertical-align:middle}
+table.tbl th{background:var(--bg2);font:700 13px Poppins,sans-serif;color:var(--ink);white-space:nowrap}
+table.tbl tr:last-child td{border-bottom:0}
+table.tbl tr.win-row{background:#fefce8}
+
+.pay-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.pay-card{border:1px solid var(--line);border-radius:14px;padding:12px;background:#fff}
+.pay-card b{display:block;font-size:15px;margin-bottom:4px}
+.pay-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.toggle-btn{border:1.5px solid var(--line);background:var(--bg);border-radius:10px;padding:6px 10px;font-size:13px;font-weight:800;cursor:pointer;color:var(--mute)}
+.toggle-btn.paid{background:#dcfce7;border-color:#22c55e;color:#166534}
+.toggle-btn:disabled{opacity:.65;cursor:not-allowed}
+
+.draw-hero{background:linear-gradient(135deg,#fffbeb 0%,#fef3c7 100%);border:1.5px solid #fcd34d;border-radius:20px;padding:18px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+.draw-spinner{text-align:center;padding:24px 12px}
+.draw-name{font:700 26px/1.2 Poppins,sans-serif;color:var(--acc);padding:16px;border-radius:16px;background:var(--bg);border:2px dashed var(--acc);margin:12px 0}
+.chk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin:8px 0 12px}
+.chk-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:11px;background:var(--bg);font-size:14px;font-weight:700}
+.chk-item input{width:18px;height:18px}
+.code-box{font:12px/1.45 ui-monospace,monospace;background:#0f172a;color:#e2e8f0;padding:12px;border-radius:12px;overflow:auto;max-height:220px;white-space:pre-wrap;word-break:break-word}
+
+/* ---------- Original Silsilah Styles (Preserved) ---------- */
+header.top{background:linear-gradient(135deg,#14b8a6 0%,#38bdf8 100%);color:#fff;padding:22px 16px 20px;border-radius:0 0 26px 26px;position:relative;overflow:hidden}
+header.top::after{content:"";position:absolute;inset:0;opacity:.18;background-image:radial-gradient(circle at 20% 120%,#fff 0 30%,transparent 31%),radial-gradient(circle at 90% -20%,#fff 0 25%,transparent 26%);pointer-events:none}
+.wrap{max-width:1200px;margin:0 auto;position:relative;z-index:1}
+.eyebrow{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#e0fffb;margin:0 0 4px;font-weight:700}
+.ttl{font:700 clamp(24px,4.5vw,36px)/1.15 Poppins,sans-serif;background:transparent;border:0;border-bottom:2px dashed rgba(255,255,255,.45);color:inherit;width:100%;max-width:640px;padding:2px 0;outline:none}
+.ttl:focus{border-bottom-color:#fff}
+.tag{margin:6px 0 0;color:#effffc}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:16px}
+.stat{background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.35);border-radius:16px;padding:8px 14px;min-width:92px;backdrop-filter:blur(4px)}
+.stat b{display:block;font:700 22px Poppins,sans-serif}
+.stat span{font-size:13px;color:#fff}
+
+.bar{position:sticky;top:57px;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 14px}
+.bar .wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.seg{display:inline-flex;background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg button{border:0;background:transparent;padding:9px 20px;border-radius:999px;cursor:pointer;color:var(--mute);font-weight:800;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff;box-shadow:0 2px 6px rgba(13,148,136,.35)}
+.search{flex:1;min-width:180px;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 16px}
+.search input{border:0;background:transparent;outline:none;width:100%;font-size:16px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 16px;cursor:pointer;font-weight:800;color:var(--ink);font-size:15px;min-height:44px}
+.btn:hover{background:var(--bg2)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.pri{background:linear-gradient(135deg,#14b8a6,#0ea5e9);border-color:transparent;color:#fff}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn.warn{background:linear-gradient(135deg,#f59e0b,#f97316);border-color:transparent;color:#fff}
+.btn.danger{color:#b3261e;border-color:#b3261e55}
+.btn.sm{padding:6px 12px;font-size:14px;min-height:38px}
+.note{background:var(--hit);border-bottom:1px solid var(--line);padding:10px 16px;font-size:14px}
+.note .wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+
+#sec-silsilah main{padding:16px 14px 70px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+.tools .hint{color:var(--mute);font-size:13px;margin-left:auto}
+.canvas{overflow:auto;background:linear-gradient(180deg,#e9f8f5,#eef8ff);border:1px solid var(--line);border-radius:20px;-webkit-overflow-scrolling:touch;padding:26px 18px 36px;min-height:320px;max-height:calc(100vh - 230px)}
+.tree{display:inline-block;min-width:100%;text-align:center;transform-origin:top center}
+.tree ul{display:flex;justify-content:center;padding:22px 0 0;margin:0;position:relative}
+.tree li{list-style:none;position:relative;padding:22px 9px 0;text-align:center;display:flex;flex-direction:column;align-items:center}
+.tree li::before,.tree li::after{content:'';position:absolute;top:0;right:50%;border-top:2px solid var(--ln,var(--line));width:50%;height:22px}
+.tree li::after{right:auto;left:50%;border-left:2px solid var(--ln,var(--line))}
+.tree li:only-child::before,.tree li:only-child::after{display:none}
+.tree li:only-child{padding-top:0}
+.tree li:first-child::before,.tree li:last-child::after{border:0 none}
+.tree li:last-child::before{border-right:2px solid var(--ln,var(--line));border-radius:0 8px 0 0}
+.tree li:first-child::after{border-radius:8px 0 0 0}
+.tree li ul::before{content:'';position:absolute;top:0;left:50%;border-left:2px solid var(--ln,var(--line));height:22px}
+.tree>ul{padding-top:0;gap:28px}
+.tree>ul>li{padding-top:0}
+.tree>ul>li::before,.tree>ul>li::after{display:none}
+.unit{display:flex;align-items:center;gap:0;position:relative}
+.knot{color:var(--P);font-size:15px;padding:0 3px;z-index:1;margin:0 -2px}
+.card{display:flex;align-items:center;gap:9px;text-align:left;background:var(--card);border:1.5px solid var(--line);border-left:5px solid var(--L);border-radius:16px;padding:9px 12px 9px 9px;cursor:pointer;box-shadow:var(--shadow);min-width:150px;max-width:220px;font-size:15px;transition:transform .15s;position:relative}
+.card:hover{transform:translateY(-2px)}
+.card.P{border-left-color:var(--P)}
+.card.hit{background:var(--hit);outline:2px solid var(--gold)}
+.card.dim{opacity:.35}
+.av{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font:700 16px Poppins,sans-serif;color:#fff;background:var(--L)}
+.P .av{background:var(--P)}
+.card .t{display:flex;flex-direction:column;min-width:0}
+.nm{font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.yr{font-size:13px;color:var(--mute)}
+.tg{position:absolute;left:50%;bottom:-12px;transform:translateX(-50%);z-index:2;min-width:22px;height:22px;border-radius:11px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-size:12px;font-weight:700;cursor:pointer;padding:0 5px;line-height:1}
+li.collapsed>ul{display:none}
+.empty{text-align:center;padding:40px 10px;color:var(--mute)}
+.empty h3{font:600 22px Poppins,sans-serif;color:var(--ink);margin:0 0 6px}
+.gen{font:600 18px Poppins,sans-serif;color:var(--acc);margin:22px 0 10px;display:flex;align-items:center;gap:10px}
+.gen::after{content:"";flex:1;height:1px;background:var(--line)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.grid .card{max-width:none;width:100%}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;cursor:pointer;font-size:14px;font-weight:700;color:var(--mute)}
+.chip[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+
+dialog{border:1px solid var(--line);border-radius:24px;background:var(--card);color:var(--ink);padding:0;width:min(580px,94vw);max-height:90vh;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(10,50,60,.45)}
+.dh{display:flex;align-items:center;gap:14px;padding:20px 22px 12px}
+.dh .av{width:54px;height:54px;font-size:24px}
+.dh h2{margin:0;font:700 22px/1.2 Poppins,sans-serif}
+.dh p{margin:2px 0 0;color:var(--mute);font-size:13px}
+.x{margin-left:auto;border:0;background:transparent;font-size:30px;width:44px;height:44px;line-height:1;cursor:pointer;color:var(--mute);align-self:flex-start}
+.db{padding:4px 22px 6px;overflow:auto;max-height:58vh}
+.df{padding:14px 22px 20px;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;border-top:1px solid var(--line);margin-top:10px}
+.kv{display:grid;grid-template-columns:110px 1fr;gap:6px 12px;margin:0 0 12px}
+.kv dt{color:var(--mute);font-size:14px}.kv dd{margin:0;overflow-wrap:anywhere}
+.rel{margin:12px 0 4px;font:600 13px 'Nunito';text-transform:uppercase;letter-spacing:.08em;color:var(--acc)}
+.rl{display:flex;flex-wrap:wrap;gap:6px}
+.rl button{border:1px solid var(--line);background:var(--bg2);border-radius:999px;padding:7px 14px;cursor:pointer;font-size:15px}
+.rl button:hover{background:var(--hit)}
+.fld{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.fld label{font-size:14px;font-weight:700;color:var(--mute)}
+.fld input,.fld select,.fld textarea{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;width:100%;font-size:16px;min-height:44px}
+.fld input:focus,.fld select:focus,.fld textarea:focus,.search:focus-within{outline:2px solid var(--acc);outline-offset:0}
+.fld input:disabled,.fld select:disabled,.fld textarea:disabled{background:#f1f5f9;color:var(--mute)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.fld.chk{flex-direction:row;align-items:center;gap:8px}.fld.chk input{width:22px;height:22px;min-height:0}
+textarea.json{font:12px/1.4 ui-monospace,monospace;min-height:160px}
+.err{color:#b3261e;font-size:13px;min-height:18px;font-weight:700}
+.alm{font-size:11px;font-weight:800;color:#0f766e;background:#d9f3ee;border-radius:6px;padding:0 6px;margin-right:2px;white-space:nowrap}
+.card.dead{background:#f1f6f6}
+.pill{display:inline-block;font-size:11px;font-weight:800;border-radius:999px;padding:1px 9px;margin-top:3px;background:#e0f2fe;color:#0369a1;align-self:flex-start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill.g{background:#fef3c7;color:#92400e}
+.pill.k{background:#fce7f3;color:#9d174d}
+.card.ghost{border:2px dashed #f97316;border-left:5px dashed #f97316;background:rgba(255,247,237,.8);box-shadow:none}
+.knot.off{filter:grayscale(.3)}
+.flash{animation:fl 1s 3}
+@keyframes fl{50%{box-shadow:0 0 0 7px rgba(245,158,11,.65)}}
+.avl{flex:none;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;color:#fff;font:700 24px Poppins,sans-serif}
+.rl small{color:var(--mute);font-size:12px;font-weight:700}
+.sprow{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+.sprow b{flex:1;min-width:120px}
+.sprow select{width:auto;flex:none}
+.card .st{position:absolute;top:-10px;right:10px;font-size:10px;font-weight:800;border-radius:999px;padding:0 8px;line-height:17px;color:#fff;background:var(--sc,#94a3b8);letter-spacing:.02em}
+.card[class*=" s-"]{border-style:solid;border-color:var(--sc);border-width:2.5px 2.5px 2.5px 5px}
+.card.L[class*=" s-"]{border-left-color:var(--L)}
+.card.P[class*=" s-"]{border-left-color:var(--P)}
+.s-trah{--sc:#0d9488}.s-mantu{--sc:#f97316}.s-angkat{--sc:#8b5cf6}.s-luar{--sc:#94a3b8}
+.link{display:inline-flex;align-items:center;flex:none;width:max-content;white-space:nowrap}
+.link i{display:block;flex:none;width:12px;border-top:3px solid #ec4899}
+.link b{font-size:14px;font-weight:400;margin:0 -1px;line-height:1}
+.link.off i{border-top:3px dashed #9ca3af}
+.link.x i{width:14px;border-top:3px dashed #f97316}
+.link.x em{flex:none;font-style:normal;font-size:11px;font-weight:800;color:#c2410c;background:#ffedd5;border:1px solid #fdba74;border-radius:9px;padding:0 6px;white-space:nowrap}
+.tree li.cr::before,.tree li.cr::after{border-top-style:dashed;border-left-style:dashed;border-right-style:dashed}
+.tree li.xg::before,.tree li.xg::after{border-top-style:dotted;border-left-style:dotted;border-right-style:dotted;border-top-width:3px}
+.prow2{display:flex;align-items:flex-start;justify-content:center;gap:4px;position:relative;z-index:1}
+.prow2>.link{margin-top:24px}
+.anchor{position:relative;display:flex}
+.anchor .pill.k{background:var(--wc,#9d174d);color:#fff}
+.pgroups{display:flex;align-items:flex-start;justify-content:center;gap:30px;margin-top:50px;position:relative;z-index:1}
+.pg.collapsed{display:none}
+.pg>ul{padding-top:22px}
+svg.pl{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:0}
+.legend{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 12px;margin-bottom:12px;font-size:14px}
+.legend summary{cursor:pointer;font-weight:800;color:var(--acc);padding:4px 0}
+.lg{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:6px 0;color:var(--mute)}
+.lg b{color:var(--ink)}
+.lg span{display:inline-flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:20px;height:14px;border-radius:5px;border:2.5px solid var(--sc);background:#fff}
+.ln{display:inline-block;width:26px;border-top:3px solid #ec4899}
+.ln.x{border-top:3px dashed #f97316}
+.ln.c1{border-top-color:#0d9488;width:16px}.ln.c2{border-top-color:#8b5cf6;width:16px;margin-left:-2px}
+
+@media (max-width:680px){
+.row2,.row3{grid-template-columns:1fr}.kv{grid-template-columns:90px 1fr}
+.app-nav{position:static}
+.nav-tabs{width:100%;justify-content:space-between}
+.nav-btn{flex:1;text-align:center;padding:8px 6px;font-size:13px}
+.bar{position:static}
+.canvas{max-height:70vh}
+header.top{padding:18px 14px 16px}
+.ttl{font-size:23px}
+.eyebrow{font-size:11px}
+.stats{grid-template-columns:1fr 1fr;gap:8px}
+.stat{padding:8px 12px}.stat b{font-size:20px}
+.bar{padding:8px 12px}
+.bar .wrap{gap:8px}
+.search{order:1;flex:1 1 100%}
+.seg{order:0;flex:1}.seg button{flex:1;padding:10px 8px}
+#addBtn{order:2;flex:1}#dataBtn{order:3;flex:1}
+.tools{gap:6px}.tools .hint{display:none}
+.card{min-width:140px;max-width:180px}
+.grid{grid-template-columns:1fr}
+.canvas{max-height:calc(100vh - 290px);padding:18px 10px 30px;border-radius:16px}
+dialog{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:24px 24px 0 0;max-height:92vh}
+.db{max-height:62vh}
+.df .btn{flex:1 1 auto}
+.df{padding:12px 16px 18px}
+.dh{padding:16px 16px 8px}.db{padding:4px 16px 6px}
+.subtabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:6px}
+.subtab{width:100%;justify-content:flex-start;text-align:left;padding:8px 10px 8px 8px;font-size:13px;line-height:1.25;gap:7px;min-height:42px}
+.subtab:last-child:nth-child(odd){grid-column:1 / -1;justify-content:center}
+.subtab-ic{width:24px;height:24px;border-radius:7px}
+}
+@media (max-width:340px){
+.subtabs{grid-template-columns:1fr}
+.subtab:last-child:nth-child(odd){justify-content:flex-start}
+}
+@media print{
+.app-nav,.bar,.subtabs,.no-print,#loginScreen,dialog{display:none!important}
+body{background:#fff}
+.panel,.kpi-card{box-shadow:none;break-inside:avoid}
+.page-wrap{padding:0;max-width:none}
+}
+</style>
+</head>
+<body>
+
+<!-- ==================== LOGIN SCREEN ==================== -->
+<section id="loginScreen" class="login-wrap">
+  <div class="login-card">
+    <div class="login-head">
+      <div class="login-logo">&#127795;</div>
+      <h1 id="loginTitle">Paguyuban Keluarga Besar</h1>
+      <p>Masuk khusus anggota paguyuban (Silsilah, Manajemen, Arisan &amp; Laporan)</p>
+      <div style="margin-top:10px"><span id="loginSyncPill" class="sync-pill"><span class="sync-dot"></span> Mode Lokal</span></div>
+    </div>
+    <form id="loginForm" autocomplete="off">
+      <div class="fld">
+        <label for="loginUser">Username</label>
+        <input id="loginUser" required placeholder="Masukkan username" autocomplete="username">
+      </div>
+      <div class="fld">
+        <label for="loginPass">Password</label>
+        <div class="pw-wrap">
+          <input id="loginPass" type="password" required placeholder="Masukkan password" autocomplete="current-password">
+          <button type="button" class="pw-toggle" id="togglePw">Lihat</button>
+        </div>
+      </div>
+      <div class="err" id="loginErr"></div>
+      <button type="submit" class="btn pri" style="width:100%;margin-top:6px">Masuk Aplikasi</button>
+    </form>
+    <details class="demo-box">
+      <summary>Akun Bawaan untuk Uji Coba (3 Level Akses)</summary>
+      <div class="demo-list">
+        <div class="demo-item">
+          <div><b>Admin</b> (admin / admin123)<small>Level tertinggi: edit semua, pengaturan, aturan &amp; akun</small></div>
+          <button type="button" class="btn sm" data-act="fill-login" data-u="admin" data-p="admin123">Pakai</button>
+        </div>
+        <div class="demo-item">
+          <div><b>Pengurus</b> (pengurus / pengurus123)<small>Kelola data anggota, iuran &amp; jalankan kocokan arisan</small></div>
+          <button type="button" class="btn sm" data-act="fill-login" data-u="pengurus" data-p="pengurus123">Pakai</button>
+        </div>
+        <div class="demo-item">
+          <div><b>Anggota</b> (anggota / anggota123)<small>Ubah data silsilah; lihat manajemen, arisan &amp; laporan</small></div>
+          <button type="button" class="btn sm" data-act="fill-login" data-u="anggota" data-p="anggota123">Pakai</button>
+        </div>
+      </div>
+    </details>
+  </div>
+</section>
+
+<!-- ==================== MAIN APP SHELL ==================== -->
+<div id="appShell" hidden>
+  <nav class="app-nav">
+    <div class="wrap">
+      <button class="brand" data-act="nav" data-page="home">
+        <span class="brand-ic">&#127795;</span>
+        <span>
+          <b id="navTitle">Paguyuban</b>
+          <span id="navSubtitle">Silsilah &amp; Manajemen Paguyuban</span>
+        </span>
+      </button>
+      <div class="nav-tabs" role="navigation" aria-label="Menu utama">
+        <button class="nav-btn" data-act="nav" data-page="home">Beranda</button>
+        <button class="nav-btn" data-act="nav" data-page="silsilah">Silsilah</button>
+        <button class="nav-btn" data-act="nav" data-page="manajemen">Manajemen</button>
+        <button class="nav-btn" data-act="nav" data-page="arisan">Arisan</button>
+        <button class="nav-btn" data-act="nav" data-page="laporan">Laporan</button>
+      </div>
+      <div class="user-box">
+        <span id="cloudPill" class="sync-pill"><span class="sync-dot"></span> Lokal</span>
+        <span class="user-chip"><span id="curUserName">User</span> <span id="curUserRole" class="role-badge">Anggota</span></span>
+        <button class="btn sm danger" data-act="logout">Keluar</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- SECTION: BERANDA / MENU UTAMA -->
+  <section id="sec-home" class="page-wrap"></section>
+
+  <!-- SECTION: SILSILAH (Original App Preserved) -->
+  <section id="sec-silsilah" hidden>
+    <header class="top"><div class="wrap">
+      <p class="eyebrow">Silsilah &middot; Pohon Keluarga</p>
+      <input class="ttl" id="famName" aria-label="Nama keluarga" maxlength="60">
+      <p class="tag">Menjaga tali silaturahmi lintas generasi.</p>
+      <div class="stats" id="stats"></div>
+    </div></header>
+    <div class="note" id="note" hidden><div class="wrap"><span><b>Data contoh.</b> Keluarga rekaan yang sudah memuat contoh poligami (Soedarsono, Bambang) dan pernikahan lintas generasi (Rina &amp; Hendra). Klik anggota mana pun untuk mengubah.</span><span><button class="btn sm" id="clearSample">Kosongkan &amp; mulai sendiri</button> <button class="btn sm" id="hideNote">Tutup</button></span></div></div>
+    <div class="bar"><div class="wrap">
+      <div class="seg" role="group" aria-label="Tampilan"><button id="vTree" aria-pressed="true">Pohon</button><button id="vList" aria-pressed="false">Daftar</button></div>
+      <label class="search"><span aria-hidden="true">&#128269;</span><input id="q" type="search" placeholder="Cari nama, pekerjaan, alamat…"></label>
+      <button class="btn pri" id="addBtn">+ Anggota</button>
+      <button class="btn" id="dataBtn">Cadangan data</button>
+    </div></div>
+    <main>
+      <div id="view"></div>
+    </main>
+  </section>
+
+  <!-- SECTION: MANAJEMEN -->
+  <section id="sec-manajemen" class="page-wrap" hidden></section>
+
+  <!-- SECTION: ARISAN -->
+  <section id="sec-arisan" class="page-wrap" hidden></section>
+
+  <!-- SECTION: LAPORAN -->
+  <section id="sec-laporan" class="page-wrap" hidden></section>
+</div>
+
+<dialog id="dlg"><div id="dlgBody"></div></dialog>
+
+<script>
+(function(){
+'use strict';
+
+/*
+ * OPSIONAL KONFIGURASI FIREBASE PERMANEN:
+ * Jika aplikasi ini nanti di-host online (misal di Firebase Hosting) dan ingin langsung terhubung
+ * tanpa mengisi ulang di menu Pengaturan, isi objek di bawah ini dengan firebaseConfig Anda:
+ * var DEFAULT_FIREBASE_CONFIG = { apiKey: "...", authDomain: "...", projectId: "...", storageBucket: "...", messagingSenderId: "...", appId: "..." };
+ */
+var DEFAULT_FIREBASE_CONFIG = null;
+
+var LEGACY_KEY = 'silsilah-keluarga-v1';
+var APP_KEY = 'paguyuban-app-v2';
+var FB_CFG_KEY = 'paguyuban-firebase-config-v1';
+var SESSION_KEY = 'paguyuban-session-v2';
+
+var $ = function(s){ return document.querySelector(s); };
+var $$ = function(s){ return document.querySelectorAll(s); };
+var esc = function(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+};
+var uid = function(prefix){
+  return (prefix || 'p') + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+};
+var rp = function(n){
+  var v = Number(n) || 0;
+  return 'Rp ' + v.toLocaleString('id-ID');
+};
+var todayISO = function(){
+  return new Date().toISOString().slice(0,10);
+};
+var curMonthISO = function(){
+  return new Date().toISOString().slice(0,7);
+};
+var monthLabel = function(ym){
+  if(!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym || '—';
+  var parts = ym.split('-');
+  var d = new Date(Number(parts[0]), Number(parts[1]) - 1, 1);
+  return d.toLocaleDateString('id-ID', { month:'long', year:'numeric' });
+};
+var addMonths = function(ym, offset){
+  if(!ym || !/^\d{4}-\d{2}$/.test(ym)) ym = curMonthISO();
+  var parts = ym.split('-');
+  var d = new Date(Number(parts[0]), Number(parts[1]) - 1 + offset, 1);
+  var m = String(d.getMonth() + 1).padStart(2, '0');
+  return d.getFullYear() + '-' + m;
+};
+
+/* ---------- Pure-JS SHA-256 (works on file:// & https://) ---------- */
+function sha256(str){
+  var utf8 = unescape(encodeURIComponent(String(str)));
+  var words = [];
+  for(var i = 0; i < utf8.length; i++){
+    words[i >> 2] |= utf8.charCodeAt(i) << (24 - (i % 4) * 8);
+  }
+  words[utf8.length >> 2] |= 0x80 << (24 - (utf8.length % 4) * 8);
+  words[((utf8.length + 8 >> 6) + 1) * 16 - 1] = utf8.length * 8;
+  var H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  var K = [
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ];
+  var r = function(x, n){ return (x >>> n) | (x << (32 - n)); };
+  var W = new Array(64);
+  for(var b = 0; b < words.length; b += 16){
+    var a=H[0],bb=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+    for(var t = 0; t < 64; t++){
+      if(t < 16) W[t] = words[b + t] | 0;
+      else{
+        var s0 = r(W[t-15],7) ^ r(W[t-15],18) ^ (W[t-15] >>> 3);
+        var s1 = r(W[t-2],17) ^ r(W[t-2],19) ^ (W[t-2] >>> 10);
+        W[t] = (W[t-16] + s0 + W[t-7] + s1) | 0;
+      }
+      var ch = (e & f) ^ ((~e) & g);
+      var maj = (a & bb) ^ (a & c) ^ (bb & c);
+      var S1 = r(e,6) ^ r(e,11) ^ r(e,25);
+      var S0 = r(a,2) ^ r(a,13) ^ r(a,22);
+      var t1 = (h + S1 + ch + K[t] + W[t]) | 0;
+      var t2 = (S0 + maj) | 0;
+      h=g; g=f; f=e; e=(d+t1)|0; d=c; c=bb; bb=a; a=(t1+t2)|0;
+    }
+    H[0]=(H[0]+a)|0; H[1]=(H[1]+bb)|0; H[2]=(H[2]+c)|0; H[3]=(H[3]+d)|0;
+    H[4]=(H[4]+e)|0; H[5]=(H[5]+f)|0; H[6]=(H[6]+g)|0; H[7]=(H[7]+h)|0;
+  }
+  return H.map(function(x){ return ('00000000' + (x >>> 0).toString(16)).slice(-8); }).join('');
+}
+
+/* ---------- Silsilah Sample & Migration ---------- */
+function sampleData(){
+  var d=[
+    ['p1','Soedarsono','L','1928-03-14','2005-08-02','','','Guru','Yogyakarta','Pendiri keluarga besar. Dua istri.'],
+    ['p2','Siti Aminah','P','1932-07-21','2010-01-19','','','Ibu rumah tangga','Yogyakarta','Istri pertama Soedarsono.'],
+    ['p19','Sumirah','P','1940-05-06','','','','Pedagang batik','Yogyakarta','Istri kedua Soedarsono.'],
+    ['p3','Bambang Hartono','L','1953-05-10','','p1','p2','Pensiunan PNS','Semarang','Contoh poligami: dua istri.'],
+    ['p4','Retno Wulandari','P','1956-11-02','','','','Guru SD','Semarang','Istri pertama Bambang.'],
+    ['p21','Nurul Hidayah','P','1962-02-14','','','','Wiraswasta','Semarang','Istri kedua Bambang.'],
+    ['p5','Sri Rahayu','P','1955-02-18','','p1','p2','Bidan','Solo',''],
+    ['p6','Agus Prasetyo','L','1952-09-30','','','','Wiraswasta','Solo',''],
+    ['p7','Hadi Susilo','L','1958-12-05','','p1','p19','Petani','Klaten','Putra dari istri kedua.'],
+    ['p8','Dewi Lestari','P','1960-04-25','','','','Pedagang','Klaten',''],
+    ['p9','Andi Wijaya','L','1980-06-12','','p3','p4','Insinyur','Jakarta',''],
+    ['p10','Putri Ayu','P','1983-01-08','','','','Dokter','Jakarta',''],
+    ['p11','Rina Kusuma','P','1983-10-17','','p3','p4','Desainer','Bandung','Contoh nikah lintas generasi: menikah dengan Hendra (generasi di atasnya, dari keluarga lain).'],
+    ['p22','Bagas Hartono','L','1990-08-08','','p3','p21','Programmer','Semarang','Putra dari istri kedua Bambang.'],
+    ['p12','Dimas Prasetyo','L','1982-08-23','','p6','p5','Pengacara','Surabaya',''],
+    ['p13','Laras Prasetyo','P','1985-03-03','','p6','p5','Arsitek','Malang',''],
+    ['p14','Fajar Nugroho','L','1984-05-29','','','','Dosen','Malang',''],
+    ['p15','Yoga Susilo','L','1987-07-07','','p7','p8','Peternak','Klaten',''],
+    ['p16','Kirana Wijaya','P','2010-04-14','','p9','p10','Pelajar','Jakarta',''],
+    ['p17','Arka Wijaya','L','2014-09-09','','p9','p10','Pelajar','Jakarta',''],
+    ['p18','Naura Nugroho','P','2015-12-12','','p14','p13','Pelajar','Malang',''],
+    ['p26','Mulyono','L','1930-01-20','2001-06-11','','','Pegawai pos','Magelang','Keluarga lain (kerabat).'],
+    ['p27','Sukarti','P','1934-09-02','','','','Ibu rumah tangga','Magelang',''],
+    ['p28','Hendra Mulyono','L','1956-04-04','','p26','p27','Kontraktor','Magelang','Generasi ke-1, menikah dengan Rina (generasi ke-2).'],
+    ['p29','Zahra Mulyono','P','2012-11-23','','p28','p11','Pelajar','Bandung',''],
+    ['p30','Dani Wijaya','L','2018-02-02','','p9','p10','Pelajar','Jakarta','Anak angkat Andi dan Putri.']
+  ];
+  var people=d.map(function(r){return {id:r[0],nama:r[1],gender:r[2],lahir:r[3],wafat:r[4],ayahId:r[5],ibuId:r[6],pekerjaan:r[7],alamat:r[8],catatan:r[9],anakKe:''}});
+  var ak={p3:1,p5:2,p7:3,p9:1,p11:2,p22:3,p12:1,p13:2,p15:1,p16:1,p17:2,p30:3,p18:1,p28:1,p29:1};
+  people.forEach(function(p){if(p.id==='p1')p.pendiri=true;if(p.id==='p30')p.angkat=true;if(ak[p.id])p.anakKe=ak[p.id]});
+  var mm=[['p1','p2',''],['p1','p19',''],['p3','p4',''],['p3','p21',''],['p5','p6',''],['p7','p8',''],['p9','p10',''],['p13','p14',''],['p26','p27',''],['p11','p28','']];
+  return {nama:'Keluarga Besar Contoh',sample:true,people:people,marriages:mm.map(function(r,i){return {id:'m'+i,a:r[0],b:r[1],status:r[2]}})};
+}
+function migrateSilsilah(o){
+  if(!o || !Array.isArray(o.people)) return sampleData();
+  var byId={};o.people.forEach(function(p){byId[p.id]=p});
+  if(!Array.isArray(o.marriages)){
+    o.marriages=[];var seen={};
+    o.people.forEach(function(p){if(p.spouseId&&byId[p.spouseId]){var k=[p.id,p.spouseId].sort().join('|');if(!seen[k]){seen[k]=1;o.marriages.push({id:'m'+o.marriages.length+uid('m'),a:p.id,b:p.spouseId,status:''})}}});
+    o.people.forEach(function(p){
+      if(p.parentId!==undefined){
+        var pp=byId[p.parentId];p.ayahId='';p.ibuId='';
+        if(pp){var s=byId[pp.spouseId];
+          if(pp.gender==='L'){p.ayahId=pp.id;p.ibuId=(s&&s.gender==='P')?s.id:''}
+          else{p.ibuId=pp.id;p.ayahId=(s&&s.gender==='L')?s.id:''}}
+        delete p.parentId;
+      }
+      delete p.spouseId;
+    });
+  }
+  o.people.forEach(function(p){p.ayahId=p.ayahId||'';p.ibuId=p.ibuId||'';p.anakKe=p.anakKe?(parseInt(p.anakKe,10)||''):''});
+  return o;
+}
+
+/* ---------- Default App State ---------- */
+function defaultUsers(){
+  return [
+    { id: 'u_admin', username: 'admin', nama: 'Ketua / Admin', role: 'admin', passHash: sha256('admin123'), active: true },
+    { id: 'u_pengurus', username: 'pengurus', nama: 'Pengurus Paguyuban', role: 'pengurus', passHash: sha256('pengurus123'), active: true },
+    { id: 'u_anggota', username: 'anggota', nama: 'Anggota Paguyuban', role: 'anggota', passHash: sha256('anggota123'), active: true }
+  ];
+}
+function defaultAppState(legacySilsilah){
+  var sil = legacySilsilah ? migrateSilsilah(legacySilsilah) : sampleData();
+  var nowMonth = curMonthISO();
+  return {
+    version: 2,
+    updatedAt: new Date().toISOString(),
+    settings: {
+      namaPaguyuban: 'Paguyuban Keluarga Besar',
+      periodeLabel: 'Bulanan',
+      iuranTetap: 25000,
+      uangKonsumsi: 15000,
+      catatanPengaturan: 'Besaran iuran tetap dan uang konsumsi disepakati melalui musyawarah anggota.'
+    },
+    users: defaultUsers(),
+    aturan: [
+      { id: 'r1', pasal: 'Pasal 1', judul: 'Keanggotaan Paguyuban Aktif', isi: 'Anggota paguyuban aktif adalah anggota keluarga yang telah menyetujui untuk membayar iuran rutin dan uang konsumsi sesuai kesepakatan bersama.', tanggal: '2026-01-10', aktif: true },
+      { id: 'r2', pasal: 'Pasal 2', judul: 'Iuran Tetap & Uang Konsumsi', isi: 'Setiap anggota aktif wajib membayar iuran tetap paguyuban dan uang konsumsi pada setiap periode/pertemuan yang dijadwalkan.', tanggal: '2026-01-10', aktif: true },
+      { id: 'r3', pasal: 'Pasal 3', judul: 'Arisan Online 1 Kali Pengocokan', isi: 'Pengocokan arisan dilakukan secara online 1 kali untuk semua anggota guna menentukan jadwal penerima dari bulan pertama hingga bulan terakhir.', tanggal: '2026-01-10', aktif: true },
+      { id: 'r4', pasal: 'Pasal 4', judul: 'Pemeliharaan Data Silsilah', isi: 'Seluruh anggota diperkenankan memperbarui data silsilah keluarga masing-masing dengan data yang benar demi menjaga tali silaturahmi.', tanggal: '2026-01-10', aktif: true }
+    ],
+    anggota: [
+      { id: 'ag1', nama: 'Bambang Hartono', silsilahId: 'p3', telepon: '0812-3000-0001', alamat: 'Semarang', tglGabung: '2026-01-10', setujuIuran: true, aktif: true, ikutArisan: true },
+      { id: 'ag2', nama: 'Sri Rahayu', silsilahId: 'p5', telepon: '0812-3000-0002', alamat: 'Solo', tglGabung: '2026-01-10', setujuIuran: true, aktif: true, ikutArisan: true },
+      { id: 'ag3', nama: 'Hadi Susilo', silsilahId: 'p7', telepon: '0812-3000-0003', alamat: 'Klaten', tglGabung: '2026-01-10', setujuIuran: true, aktif: true, ikutArisan: true },
+      { id: 'ag4', nama: 'Andi Wijaya', silsilahId: 'p9', telepon: '0812-3000-0004', alamat: 'Jakarta', tglGabung: '2026-01-10', setujuIuran: true, aktif: true, ikutArisan: true },
+      { id: 'ag5', nama: 'Rina Kusuma', silsilahId: 'p11', telepon: '0812-3000-0005', alamat: 'Bandung', tglGabung: '2026-01-10', setujuIuran: true, aktif: true, ikutArisan: true },
+      { id: 'ag6', nama: 'Dimas Prasetyo', silsilahId: 'p12', telepon: '0812-3000-0006', alamat: 'Surabaya', tglGabung: '2026-01-10', setujuIuran: true, aktif: true, ikutArisan: true }
+    ],
+    iuranPayments: [
+      { id: 'pay1', anggotaId: 'ag1', periode: nowMonth, iuranPaid: true, iuranNominal: 25000, konsumsiPaid: true, konsumsiNominal: 15000, tglBayar: todayISO(), catatan: '' },
+      { id: 'pay2', anggotaId: 'ag2', periode: nowMonth, iuranPaid: true, iuranNominal: 25000, konsumsiPaid: true, konsumsiNominal: 15000, tglBayar: todayISO(), catatan: '' },
+      { id: 'pay3', anggotaId: 'ag3', periode: nowMonth, iuranPaid: true, iuranNominal: 25000, konsumsiPaid: false, konsumsiNominal: 0, tglBayar: todayISO(), catatan: '' }
+    ],
+    arisan: {
+      besaran: 100000,
+      jumlahBulan: 6,
+      mulaiBulan: addMonths(nowMonth, 1),
+      pesertaIds: ['ag1', 'ag2', 'ag3', 'ag4', 'ag5', 'ag6'],
+      drawn: false,
+      drawnAt: '',
+      drawnBy: '',
+      schedule: []
+    },
+    silsilah: sil
+  };
+}
+
+function normalizeApp(o){
+  var def = defaultAppState();
+  if(!o || typeof o !== 'object') return def;
+  o.settings = Object.assign({}, def.settings, o.settings || {});
+  o.users = Array.isArray(o.users) && o.users.length ? o.users : def.users;
+  o.aturan = Array.isArray(o.aturan) ? o.aturan : def.aturan;
+  o.anggota = Array.isArray(o.anggota) ? o.anggota : [];
+  o.iuranPayments = Array.isArray(o.iuranPayments) ? o.iuranPayments : [];
+  o.arisan = Object.assign({}, def.arisan, o.arisan || {});
+  if(!Array.isArray(o.arisan.pesertaIds)) o.arisan.pesertaIds = [];
+  if(!Array.isArray(o.arisan.schedule)) o.arisan.schedule = [];
+  o.silsilah = migrateSilsilah(o.silsilah);
+  return o;
+}
+
+function loadLocalApp(){
+  try{
+    var raw = localStorage.getItem(APP_KEY);
+    if(raw){
+      return normalizeApp(JSON.parse(raw));
+    }
+    var legacy = localStorage.getItem(LEGACY_KEY);
+    if(legacy){
+      return defaultAppState(JSON.parse(legacy));
+    }
+  }catch(e){}
+  return defaultAppState();
+}
+
+var APP = loadLocalApp();
+var S = APP.silsilah;
+
+/* ---------- Firebase Storage & Realtime Adapter ---------- */
+var FB = {
+  cfg: null,
+  enabled: false,
+  collection: 'paguyuban_v2',
+  status: 'local',
+  msg: 'Mode Lokal',
+  db: null,
+  unsubs: [],
+  applyingRemote: false
+};
+
+function loadFbConfig(){
+  if(DEFAULT_FIREBASE_CONFIG && DEFAULT_FIREBASE_CONFIG.apiKey){
+    return { enabled: true, collection: 'paguyuban_v2', config: DEFAULT_FIREBASE_CONFIG };
+  }
+  try{
+    var raw = localStorage.getItem(FB_CFG_KEY);
+    if(raw){
+      var parsed = JSON.parse(raw);
+      if(parsed && parsed.config && parsed.config.apiKey) return parsed;
+    }
+  }catch(e){}
+  return null;
+}
+
+function updateSyncPills(){
+  var cls = 'sync-pill' + (FB.status === 'cloud' ? ' cloud' : FB.status === 'error' ? ' err' : '');
+  var txt = '<span class="sync-dot"></span> ' + esc(FB.msg);
+  var p1 = $('#loginSyncPill'), p2 = $('#cloudPill');
+  if(p1){ p1.className = cls; p1.innerHTML = txt; }
+  if(p2){ p2.className = cls; p2.innerHTML = txt; }
+}
+
+function loadScriptOnce(src){
+  return new Promise(function(resolve, reject){
+    var ex = document.querySelector('script[src="' + src + '"]');
+    if(ex){
+      if(ex.dataset.loaded === '1') return resolve();
+      ex.addEventListener('load', resolve);
+      ex.addEventListener('error', reject);
+      return;
+    }
+    var sc = document.createElement('script');
+    sc.src = src;
+    sc.async = true;
+    sc.onload = function(){ sc.dataset.loaded = '1'; resolve(); };
+    sc.onerror = function(){ reject(new Error('Gagal memuat ' + src)); };
+    document.head.appendChild(sc);
+  });
+}
+
+function parseFirebaseConfigInput(txt){
+  var s = String(txt || '').trim();
+  if(!s) throw new Error('Konfigurasi masih kosong.');
+  s = s.replace(/^(const|let|var)\s+[a-zA-Z0-9_$]+\s*=\s*/,'').replace(/;\s*$/,'').trim();
+  try{
+    return JSON.parse(s);
+  }catch(e){
+    var jsonish = s
+      .replace(/\/\/.*$/gm, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+      .replace(/'([^'\\]*(\\.[^'\\]*)*)'/g, '"$1"')
+      .replace(/,\s*([}\]])/g, '$1');
+    var obj = JSON.parse(jsonish);
+    if(!obj || !obj.apiKey || !obj.projectId) throw new Error('apiKey dan projectId wajib ada.');
+    return obj;
+  }
+}
+
+function sliceDocData(slice){
+  if(slice === 'settings') return { data: APP.settings, updatedAt: APP.updatedAt };
+  if(slice === 'users') return { items: APP.users, updatedAt: APP.updatedAt };
+  if(slice === 'aturan') return { items: APP.aturan, updatedAt: APP.updatedAt };
+  if(slice === 'anggota') return { items: APP.anggota, updatedAt: APP.updatedAt };
+  if(slice === 'iuranPayments') return { items: APP.iuranPayments, updatedAt: APP.updatedAt };
+  if(slice === 'arisan') return { data: APP.arisan, updatedAt: APP.updatedAt };
+  if(slice === 'silsilah') return { data: APP.silsilah, updatedAt: APP.updatedAt };
+  return null;
+}
+
+function pushSliceToFirebase(slice){
+  if(!FB.db || !FB.enabled || FB.applyingRemote) return Promise.resolve();
+  var payload = sliceDocData(slice);
+  if(!payload) return Promise.resolve();
+  return FB.db.collection(FB.collection).doc(slice).set(payload).catch(function(err){
+    FB.status = 'error';
+    FB.msg = 'Gagal Sync';
+    updateSyncPills();
+    console.warn('Firebase write error:', err);
+  });
+}
+
+function pushAllToFirebase(){
+  if(!FB.db) return Promise.reject(new Error('Firebase belum terhubung.'));
+  var slices = ['settings','users','aturan','anggota','iuranPayments','arisan','silsilah'];
+  return Promise.all(slices.map(function(sl){
+    return FB.db.collection(FB.collection).doc(sl).set(sliceDocData(sl));
+  }));
+}
+
+function applyRemoteSlice(slice, docData){
+  if(!docData) return;
+  FB.applyingRemote = true;
+  try{
+    if(slice === 'settings' && docData.data) APP.settings = Object.assign({}, APP.settings, docData.data);
+    else if(slice === 'users' && Array.isArray(docData.items)) APP.users = docData.items;
+    else if(slice === 'aturan' && Array.isArray(docData.items)) APP.aturan = docData.items;
+    else if(slice === 'anggota' && Array.isArray(docData.items)) APP.anggota = docData.items;
+    else if(slice === 'iuranPayments' && Array.isArray(docData.items)) APP.iuranPayments = docData.items;
+    else if(slice === 'arisan' && docData.data) APP.arisan = Object.assign({}, APP.arisan, docData.data);
+    else if(slice === 'silsilah' && docData.data){
+      APP.silsilah = migrateSilsilah(docData.data);
+      S = APP.silsilah;
+    }
+    saveLocalOnly();
+    refreshChrome();
+    if(currentUser) renderCurrentSection();
+  } finally {
+    FB.applyingRemote = false;
+  }
+}
+
+function pullAllFromFirebase(){
+  if(!FB.db) return Promise.reject(new Error('Firebase belum terhubung.'));
+  var slices = ['settings','users','aturan','anggota','iuranPayments','arisan','silsilah'];
+  return Promise.all(slices.map(function(sl){
+    return FB.db.collection(FB.collection).doc(sl).get().then(function(snap){
+      if(snap.exists) applyRemoteSlice(sl, snap.data());
+      return snap.exists;
+    });
+  }));
+}
+
+function clearFbUnsubs(){
+  FB.unsubs.forEach(function(u){ try{ u(); }catch(e){} });
+  FB.unsubs = [];
+}
+
+function connectFirebase(savedEntry){
+  clearFbUnsubs();
+  if(!savedEntry || !savedEntry.enabled || !savedEntry.config || !savedEntry.config.apiKey){
+    FB.enabled = false;
+    FB.status = 'local';
+    FB.msg = 'Mode Lokal';
+    updateSyncPills();
+    return Promise.resolve(false);
+  }
+  FB.cfg = savedEntry.config;
+  FB.collection = savedEntry.collection || 'paguyuban_v2';
+  FB.enabled = true;
+  FB.status = 'connecting';
+  FB.msg = 'Menghubungkan Firebase...';
+  updateSyncPills();
+
+  return loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js')
+    .then(function(){ return loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js'); })
+    .then(function(){
+      if(!window.firebase) throw new Error('SDK Firebase tidak tersedia.');
+      var app;
+      if(firebase.apps && firebase.apps.length){
+        var existing = firebase.apps.find(function(a){ return a.name === 'paguyubanApp'; });
+        app = existing || firebase.initializeApp(FB.cfg, 'paguyubanApp');
+      } else {
+        app = firebase.initializeApp(FB.cfg, 'paguyubanApp');
+      }
+      FB.db = app.firestore();
+      return FB.db.collection(FB.collection).doc('settings').get();
+    })
+    .then(function(snap){
+      FB.status = 'cloud';
+      FB.msg = 'Firebase Aktif';
+      updateSyncPills();
+      var slices = ['settings','users','aturan','anggota','iuranPayments','arisan','silsilah'];
+      if(snap.exists){
+        return pullAllFromFirebase().then(function(){
+          slices.forEach(function(sl){
+            var unsub = FB.db.collection(FB.collection).doc(sl).onSnapshot(function(doc){
+              if(doc.exists && !doc.metadata.hasPendingWrites){
+                applyRemoteSlice(sl, doc.data());
+              }
+            });
+            FB.unsubs.push(unsub);
+          });
+          return true;
+        });
+      } else {
+        slices.forEach(function(sl){
+          var unsub = FB.db.collection(FB.collection).doc(sl).onSnapshot(function(doc){
+            if(doc.exists && !doc.metadata.hasPendingWrites){
+              applyRemoteSlice(sl, doc.data());
+            }
+          });
+          FB.unsubs.push(unsub);
+        });
+        return true;
+      }
+    })
+    .catch(function(err){
+      FB.status = 'error';
+      FB.msg = 'Firebase Offline';
+      updateSyncPills();
+      console.warn('Firebase init failed:', err);
+      return false;
+    });
+}
+
+function saveLocalOnly(){
+  APP.updatedAt = new Date().toISOString();
+  APP.silsilah = S;
+  try{
+    localStorage.setItem(APP_KEY, JSON.stringify(APP));
+    localStorage.setItem(LEGACY_KEY, JSON.stringify(S));
+  }catch(e){}
+}
+
+function saveApp(slices){
+  saveLocalOnly();
+  if(FB.enabled && FB.db){
+    var list = Array.isArray(slices) ? slices : (slices ? [slices] : ['settings','users','aturan','anggota','iuranPayments','arisan','silsilah']);
+    list.forEach(function(sl){ pushSliceToFirebase(sl); });
+  }
+}
+
+/* ---------- Auth & Permissions ---------- */
+var currentUser = null;
+var activePage = 'home';
+var manTab = 'aturan';
+var manMonth = curMonthISO();
+var arisanViewMonth = 1;
+var reportPeriod = 'all';
+
+function roleLabel(r){
+  return r === 'admin' ? 'Admin' : r === 'pengurus' ? 'Pengurus' : 'Anggota';
+}
+function roleDesc(r){
+  if(r === 'admin') return 'Akses penuh: edit pengaturan, aturan, akun pengguna, data anggota, arisan & silsilah.';
+  if(r === 'pengurus') return 'Pengurus: kelola anggota aktif, pembayaran iuran/arisan, jalankan kocokan & ubah silsilah.';
+  return 'Anggota: dapat mengubah data silsilah; hanya melihat manajemen, arisan & laporan.';
+}
+var can = {
+  isAdmin: function(){ return currentUser && currentUser.role === 'admin'; },
+  isPengurusOrAdmin: function(){ return currentUser && (currentUser.role === 'admin' || currentUser.role === 'pengurus'); },
+  editSilsilah: function(){ return !!currentUser; },
+  wipeSilsilah: function(){ return currentUser && currentUser.role === 'admin'; },
+  editAturan: function(){ return currentUser && currentUser.role === 'admin'; },
+  editPengaturan: function(){ return currentUser && currentUser.role === 'admin'; },
+  editUsers: function(){ return currentUser && currentUser.role === 'admin'; },
+  editAnggota: function(){ return currentUser && (currentUser.role === 'admin' || currentUser.role === 'pengurus'); },
+  editIuran: function(){ return currentUser && (currentUser.role === 'admin' || currentUser.role === 'pengurus'); },
+  editArisanSettings: function(){ return currentUser && currentUser.role === 'admin'; },
+  drawArisan: function(){ return currentUser && (currentUser.role === 'admin' || currentUser.role === 'pengurus'); },
+  resetArisan: function(){ return currentUser && currentUser.role === 'admin'; },
+  editArisanPay: function(){ return currentUser && (currentUser.role === 'admin' || currentUser.role === 'pengurus'); }
+};
+
+function restoreSession(){
+  try{
+    var sid = sessionStorage.getItem(SESSION_KEY);
+    if(sid){
+      var u = APP.users.find(function(x){ return x.id === sid && x.active !== false; });
+      if(u) currentUser = u;
+    }
+  }catch(e){}
+}
+
+function loginWith(username, password){
+  var un = String(username || '').trim().toLowerCase();
+  var pwHash = sha256(password || '');
+  var u = APP.users.find(function(x){ return x.username.toLowerCase() === un; });
+  if(!u) return { ok: false, msg: 'Username tidak ditemukan.' };
+  if(u.active === false) return { ok: false, msg: 'Akun ini sedang dinonaktifkan oleh Admin.' };
+  if(u.passHash !== pwHash) return { ok: false, msg: 'Password salah.' };
+  currentUser = u;
+  try{ sessionStorage.setItem(SESSION_KEY, u.id); }catch(e){}
+  return { ok: true };
+}
+
+function logout(){
+  currentUser = null;
+  try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){}
+  closeDlg();
+  showAuthOrApp();
+}
+
+function refreshChrome(){
+  var nm = APP.settings.namaPaguyuban || 'Paguyuban Keluarga Besar';
+  var lt = $('#loginTitle'), nt = $('#navTitle');
+  if(lt) lt.textContent = nm;
+  if(nt) nt.textContent = nm;
+  updateSyncPills();
+  if(currentUser){
+    var fresh = APP.users.find(function(x){ return x.id === currentUser.id; });
+    if(fresh && fresh.active !== false) currentUser = fresh;
+    $('#curUserName').textContent = currentUser.nama;
+    var rb = $('#curUserRole');
+    rb.textContent = roleLabel(currentUser.role);
+    rb.className = 'role-badge ' + currentUser.role;
+  }
+  $$('.nav-btn').forEach(function(b){
+    b.setAttribute('aria-current', b.dataset.page === activePage ? 'page' : 'false');
+  });
+}
+
+function showAuthOrApp(){
+  if(!currentUser){
+    $('#loginScreen').hidden = false;
+    $('#appShell').hidden = true;
+    $('#loginErr').textContent = '';
+    refreshChrome();
+  } else {
+    $('#loginScreen').hidden = true;
+    $('#appShell').hidden = false;
+    refreshChrome();
+    navigate(activePage || 'home');
+  }
+}
+
+function navigate(page){
+  activePage = page;
+  refreshChrome();
+  ['home','silsilah','manajemen','arisan','laporan'].forEach(function(p){
+    var el = $('#sec-' + p);
+    if(el) el.hidden = (p !== page);
+  });
+  renderCurrentSection();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function renderCurrentSection(){
+  if(!currentUser) return;
+  if(activePage === 'home') renderHome();
+  else if(activePage === 'silsilah') renderSilsilah();
+  else if(activePage === 'manajemen') renderManajemen();
+  else if(activePage === 'arisan') renderArisan();
+  else if(activePage === 'laporan') renderLaporan();
+}
+
+/* ---------- Helper: Active Members & Financials ---------- */
+function activeAnggota(){
+  return APP.anggota.filter(function(a){ return a.aktif !== false && a.setujuIuran !== false; });
+}
+function findAnggota(id){
+  return APP.anggota.find(function(a){ return a.id === id; });
+}
+function findPayment(anggotaId, periode){
+  return APP.iuranPayments.find(function(p){ return p.anggotaId === anggotaId && p.periode === periode; });
+}
+function computeFinancials(periodFilter){
+  var list = APP.iuranPayments.filter(function(p){
+    return !periodFilter || periodFilter === 'all' || p.periode === periodFilter;
+  });
+  var totalIuran = 0, totalKonsumsi = 0, countIuranPaid = 0, countKonsumsiPaid = 0;
+  list.forEach(function(p){
+    if(p.iuranPaid){ totalIuran += Number(p.iuranNominal || 0); countIuranPaid++; }
+    if(p.konsumsiPaid){ totalKonsumsi += Number(p.konsumsiNominal || 0); countKonsumsiPaid++; }
+  });
+  var ar = APP.arisan;
+  var totalArisanTerkumpul = 0, totalArisanDiserahkan = 0, bulanSelesai = 0;
+  var seenBulan = {};
+  (ar.schedule || []).forEach(function(slot){
+    if(periodFilter && periodFilter !== 'all' && slot.periode !== periodFilter) return;
+    if(!seenBulan[slot.bulanKe]){
+      seenBulan[slot.bulanKe] = 1;
+      var paidN = (slot.paidByIds || []).length;
+      totalArisanTerkumpul += paidN * Number(ar.besaran || 0);
+    }
+    if(slot.disbursed){
+      totalArisanDiserahkan += Number(slot.nominalPot || 0);
+      bulanSelesai++;
+    }
+  });
+  return {
+    totalIuran: totalIuran,
+    totalKonsumsi: totalKonsumsi,
+    totalKasPaguyuban: totalIuran + totalKonsumsi,
+    countIuranPaid: countIuranPaid,
+    countKonsumsiPaid: countKonsumsiPaid,
+    totalArisanTerkumpul: totalArisanTerkumpul,
+    totalArisanDiserahkan: totalArisanDiserahkan,
+    bulanSelesai: bulanSelesai
+  };
+}
+
+/* ---------- HOME / DASHBOARD ---------- */
+function renderHome(){
+  var akt = activeAnggota();
+  var fin = computeFinancials('all');
+  var ar = APP.arisan;
+  var arStatus = ar.drawn
+    ? 'Sudah dikocok (' + ar.schedule.length + ' putaran)'
+    : 'Belum dikocok (' + ar.pesertaIds.length + ' peserta)';
+
+  var h = ''
+    + '<div class="hero-home">'
+    + '  <p class="eyebrow" style="color:#d1fae5">Selamat Datang, ' + esc(currentUser.nama) + ' (' + roleLabel(currentUser.role) + ')</p>'
+    + '  <h1>' + esc(APP.settings.namaPaguyuban) + '</h1>'
+    + '  <p>' + esc(roleDesc(currentUser.role)) + '</p>'
+    + '</div>'
+    + '<div class="menu-grid">'
+    + '  <button class="menu-card" data-act="nav" data-page="silsilah">'
+    + '    <span class="menu-ic">&#127795;</span>'
+    + '    <h2>Silsilah</h2>'
+    + '    <p>Pohon keluarga lintas generasi, daftar anggota keluarga, pencarian, dan kelola data silsilah.</p>'
+    + '    <span class="menu-go">Buka Silsilah &rarr;</span>'
+    + '  </button>'
+    + '  <button class="menu-card m-man" data-act="nav" data-page="manajemen">'
+    + '    <span class="menu-ic">&#128203;</span>'
+    + '    <h2>Manajemen</h2>'
+    + '    <p>Aturan kesepakatan paguyuban, data anggota aktif, iuran tetap, uang konsumsi &amp; akun.</p>'
+    + '    <span class="menu-go">Buka Manajemen &rarr;</span>'
+    + '  </button>'
+    + '  <button class="menu-card m-ari" data-act="nav" data-page="arisan">'
+    + '    <span class="menu-ic">&#127922;</span>'
+    + '    <h2>Arisan Online</h2>'
+    + '    <p>Arisan berbasis online dengan 1 kali pengocokan untuk semua anggota &amp; pengaturan nominal.</p>'
+    + '    <span class="menu-go">Buka Arisan &rarr;</span>'
+    + '  </button>'
+    + '  <button class="menu-card m-lap" data-act="nav" data-page="laporan">'
+    + '    <span class="menu-ic">&#128202;</span>'
+    + '    <h2>Laporan</h2>'
+    + '    <p>Rekap keuangan iuran tetap, uang konsumsi, jadwal arisan, statistik silsilah &amp; cetak PDF.</p>'
+    + '    <span class="menu-go">Buka Laporan &rarr;</span>'
+    + '  </button>'
+    + '</div>'
+    + '<div class="kpi-grid">'
+    + '  <div class="kpi-card"><small>Data Silsilah</small><b>' + S.people.length + ' Orang</b><span>' + S.people.filter(function(p){return !p.wafat;}).length + ' masih hidup</span></div>'
+    + '  <div class="kpi-card"><small>Anggota Paguyuban Aktif</small><b>' + akt.length + ' Anggota</b><span>Setuju iuran rutin</span></div>'
+    + '  <div class="kpi-card"><small>Iuran Tetap / Konsumsi</small><b>' + rp(APP.settings.iuranTetap) + '</b><span>Konsumsi: ' + rp(APP.settings.uangKonsumsi) + ' / ' + esc(APP.settings.periodeLabel) + '</span></div>'
+    + '  <div class="kpi-card"><small>Arisan Online</small><b>' + rp(ar.besaran) + '</b><span>' + esc(arStatus) + '</span></div>'
+    + '</div>'
+    + '<div class="panel">'
+    + '  <div class="panel-head"><h2>Ringkasan Kas Terkumpul</h2><button class="btn sm" data-act="nav" data-page="laporan">Lihat Detail Laporan</button></div>'
+    + '  <div class="kpi-grid" style="margin-bottom:0">'
+    + '    <div class="kpi-card"><small>Total Iuran Tetap</small><b>' + rp(fin.totalIuran) + '</b><span>' + fin.countIuranPaid + ' transaksi lunas</span></div>'
+    + '    <div class="kpi-card"><small>Total Uang Konsumsi</small><b>' + rp(fin.totalKonsumsi) + '</b><span>' + fin.countKonsumsiPaid + ' transaksi lunas</span></div>'
+    + '    <div class="kpi-card"><small>Total Kas Paguyuban</small><b>' + rp(fin.totalKasPaguyuban) + '</b><span>Iuran + Konsumsi</span></div>'
+    + '    <div class="kpi-card"><small>Dana Arisan Terkumpul</small><b>' + rp(fin.totalArisanTerkumpul) + '</b><span>Diserahkan: ' + rp(fin.totalArisanDiserahkan) + '</span></div>'
+    + '  </div>'
+    + '</div>';
+  $('#sec-home').innerHTML = h;
+}
+
+/* ==================== SILSILAH MODULE (Original Logic Preserved) ==================== */
+var view='tree',q='',flt='all',zoom=1,collapsed=new Set(),tmpSp=[],curSelf=null;
+function saveSilsilah(){
+  saveApp(['silsilah']);
+}
+var P=function(id){return id?S.people.find(function(p){return p.id===id}):null};
+var idx=function(p){return S.people.indexOf(p)};
+function spouses(p){return S.marriages.filter(function(m){return m.a===p.id||m.b===p.id}).map(function(m){return {p:P(m.a===p.id?m.b:m.a),m:m}}).filter(function(x){return x.p})}
+function sps(p){return spouses(p).map(function(x){return x.p})}
+function parents(p){return [P(p.ayahId),P(p.ibuId)].filter(Boolean)}
+function hasPar(p){return parents(p).length>0}
+function byBirth(a,b){
+  var ka=parseInt(a.anakKe,10)||9999,kb=parseInt(b.anakKe,10)||9999;
+  if(ka!==kb)return ka-kb;
+  var x=a.lahir||'9999',y=b.lahir||'9999';
+  if(x!==y)return x<y?-1:1;
+  return idx(a)-idx(b);
+}
+function gen(p,d){d=d||0;if(d>40)return 0;var ps=parents(p);if(ps.length)return Math.max.apply(null,ps.map(function(x){return gen(x,d+1)}))+1;var s=sps(p).filter(hasPar);if(s.length)return gen(s[0],d+1);return 0}
+function anc(p,seen){seen=seen||{};parents(p).forEach(function(a){if(!seen[a.id]){seen[a.id]=a;anc(a,seen)}});return seen}
+function related(a,b){return !!anc(a)[b.id]||!!anc(b)[a.id]}
+function under(c,id){return [c].concat(sps(c)).some(function(x){return x.id===id||!!anc(x)[id]})}
+function kidsOf(p){var ids=[p.id].concat(sps(p).map(function(x){return x.id}));return S.people.filter(function(c){return c.id!==p.id&&ids.indexOf(c.id)<0&&(ids.indexOf(c.ayahId)>-1||ids.indexOf(c.ibuId)>-1)}).sort(byBirth)}
+function primaryOf(c){return sps(c).filter(function(s){return hasPar(s)&&idx(s)<idx(c)})[0]||null}
+function isGhost(c){return hasPar(c)&&!!primaryOf(c)}
+function isRoot(p){
+  if(hasPar(p))return false;
+  var s=sps(p);if(s.some(hasPar))return false;
+  var comp=[p].concat(s.filter(function(x){return !hasPar(x)}));
+  comp.sort(function(a,b){return (a.gender==='L'?0:1)-(b.gender==='L'?0:1)||idx(a)-idx(b)});
+  return comp[0]===p;
+}
+function roots(){return S.people.filter(isRoot).sort(byBirth)}
+function year(s){return s?new Date(s).getFullYear():''}
+function tgl(s){if(!s)return '';var d=new Date(s);return isNaN(d)?s:d.toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'})}
+function yrs(p){var a=year(p.lahir),b=year(p.wafat);if(p.wafat)return (a||'?')+' – '+b;return a?a+' – kini':'tahun lahir ?'}
+function umur(p){if(!p.lahir)return '';var e=p.wafat?new Date(p.wafat):new Date(),b=new Date(p.lahir);var n=e.getFullYear()-b.getFullYear();var m=e.getMonth()-b.getMonth();if(m<0||(m===0&&e.getDate()<b.getDate()))n--;return n>=0?n+' tahun':''}
+function match(p){if(!q)return true;return (p.nama+' '+p.pekerjaan+' '+p.alamat+' '+p.catatan).toLowerCase().indexOf(q)>-1}
+function istri(p,i){return (p.gender==='L'?'Istri':'Suami')+' ke-'+(i+1)}
+
+var WC=['#0d9488','#f97316','#8b5cf6','#e11d48','#ca8a04'];
+var ST={trah:'Trah',mantu:'Mantu',angkat:'Angkat',luar:'Luar trah'};
+var TR={};
+function computeTrah(){
+  var any=S.people.some(function(p){return p.pendiri});TR={};
+  S.people.forEach(function(p){if(p.pendiri||(!any&&isRoot(p)))TR[p.id]=1});
+  var ch=true,n=0;
+  while(ch&&n++<60){ch=false;S.people.forEach(function(p){if(!TR[p.id]&&!p.angkat&&parents(p).some(function(a){return TR[a.id]})){TR[p.id]=1;ch=true}})}
+}
+function status(p,d){
+  d=d||0;if(TR[p.id])return 'trah';
+  if(p.angkat)return 'angkat';
+  if(d<20&&parents(p).some(function(a){return status(a,d+1)==='angkat'}))return 'angkat';
+  if(sps(p).some(function(s){return TR[s.id]}))return 'mantu';
+  return 'luar';
+}
+function card(p,tags){
+  var s=status(p);
+  var cls='card '+p.gender+' s-'+s+(p.wafat?' dead':'')+(q?(match(p)?' hit':' dim'):'');
+  var pills=(tags||[]).map(function(t){return '<span class="pill '+t[0]+'">'+esc(t[1])+'</span>'}).join('');
+  var akTxt=p.anakKe?'Anak ke-'+p.anakKe+' &middot; ':'';
+  return '<button class="'+cls+'" data-id="'+p.id+'"><span class="st">'+ST[s]+'</span><span class="av">'+esc((p.nama||'?').trim().charAt(0).toUpperCase())+'</span><span class="t"><span class="nm">'+(p.wafat?'<span class="alm">'+(p.gender==='L'?'Alm.':'Almh.')+'</span> ':'')+esc(p.nama)+'</span><span class="yr">'+akTxt+esc(yrs(p))+'</span>'+pills+'</span></button>';
+}
+function ghost(c){
+  var s=primaryOf(c);
+  return '<li class="xg"><div class="unit"><button class="card ghost '+c.gender+'" data-jump="'+(s?s.id:'')+'"><span class="av">'+esc(c.nama.charAt(0).toUpperCase())+'</span><span class="t"><span class="nm">'+esc(c.nama)+'</span><span class="yr">&#8618; menikah dengan '+esc(s?s.nama:'')+'</span><span class="pill g">Ketuk: lihat keluarganya</span></span></button></div></li>';
+}
+function link(m,a,b){
+  var d=Math.abs(gen(a)-gen(b));
+  if(d)return '<span class="link x" title="Menikah lintas generasi (selisih '+d+' generasi)"><i></i><em>&#8645; '+d+' gen</em><i></i></span>';
+  if(m.status==='cerai')return '<span class="link off" title="Bercerai"><i></i><b>&#128148;</b><i></i></span>';
+  return '<span class="link" aria-hidden="true"><i></i><b>&#10084;</b><i></i></span>';
+}
+function genLabel(n){return n===0?'Generasi 0 (puncak trah)':'Generasi ke-'+n}
+function gtag(s,head){var a=gen(s),b=gen(head);return a!==b?[['g',a===0?'Generasi 0':'Generasi ke-'+a]]:[]}
+function unit(p,seen){
+  if(seen[p.id])return '';seen[p.id]=1;
+  var ss=spouses(p),ks=kidsOf(p),col=collapsed.has(p.id)&&!q;
+  var tg=ks.length?'<button class="tg" data-tg="'+p.id+'" title="Lipat/buka keturunan">'+(col?'+'+ks.length:'−')+'</button>':'';
+  function kidLi(c){return isGhost(c)?ghost(c):unit(c,seen)}
+  if(ss.length>1){
+    var groups=ss.map(function(){return []}),direct=[];
+    ks.forEach(function(c){var gi=-1;ss.some(function(x,i){if(c.ayahId===x.p.id||c.ibuId===x.p.id){gi=i;return true}return false});if(gi<0)direct.push(c);else groups[gi].push(c)});
+    var anchor=function(key,cardHtml,n,color){
+      var cl=collapsed.has(key)&&!q;
+      var t=n?'<button class="tg" data-tg="'+key+'" title="Lipat/buka anak">'+(cl?'+'+n:'−')+'</button>':'';
+      return '<div class="anchor" data-a="'+key+'"'+(color?' style="--wc:'+color+'"':'')+'>'+cardHtml+t+'</div>';
+    };
+    var grp=function(key,arr,ln){
+      if(!arr.length)return '';
+      var cl=collapsed.has(key)&&!q;
+      return '<div class="pg'+(cl?' collapsed':'')+'" data-g="'+key+'" data-c="'+(ln||'')+'"><ul>'+arr.map(kidLi).join('')+'</ul></div>';
+    };
+    var row=anchor(p.id,card(p),direct.length,''),gr=grp(p.id,direct,'');
+    ss.forEach(function(x,i){
+      var key=p.id+':'+x.p.id,col2=WC[i%WC.length];
+      var tags=[['k',istri(p,i)+(x.m.status==='cerai'?' · cerai':'')]].concat(gtag(x.p,p));
+      row+=link(x.m,p,x.p)+anchor(key,card(x.p,tags),groups[i].length,col2);
+      gr+=grp(key,groups[i],col2);
+    });
+    return '<li class="poly"><div class="prow2">'+row+'</div>'+(gr?'<div class="pgroups">'+gr+'</div>':'')+'</li>';
+  }
+  var parts;
+  if(ss.length===1){
+    var x=ss[0],a=p,b=x.p;
+    if(p.gender==='P'&&x.p.gender==='L'){a=x.p;b=p}
+    var gt=gtag(x.p,p);
+    parts=(a===p?card(a):card(a,gt))+link(x.m,p,x.p)+(b===p?card(b):card(b,gt));
+    if(isGhost(x.p)){spouses(x.p).forEach(function(y){if(y.p.id!==p.id){parts+=link(y.m,x.p,y.p)+card(y.p,[['k','juga pasangan '+x.p.nama.split(' ')[0]]])}})}
+  }else parts=card(p);
+  return '<li class="'+(col?'collapsed':'')+'"><div class="unit">'+parts+tg+'</div>'+(ks.length?'<ul>'+ks.map(kidLi).join('')+'</ul>':'')+'</li>';
+}
+function legend(){
+  return '<details class="legend" open><summary>Keterangan warna &amp; garis</summary><div class="lg"><b>Bingkai kartu:</b>'
+   +['trah','mantu','angkat','luar'].map(function(k){return '<span class="s-'+k+'"><i class="sw"></i>'+(k==='trah'?'Trah (keturunan asli)':k==='mantu'?'Mantu / pasangan':k==='angkat'?'Anak angkat':'Luar trah')+'</span>'}).join('')
+   +'</div><div class="lg"><b>Garis:</b><span><i class="ln"></i>pasangan</span><span><i class="ln x"></i>pasangan lintas generasi</span><span>&#128148; bercerai</span><span><i class="ln c1"></i><i class="ln c2"></i>cabang berwarna = anak dari istri/suami ke-1, ke-2, …</span></div></details>';
+}
+function drawPoly(){
+  document.querySelectorAll('li.poly').forEach(function(li){
+    var old=li.querySelector(':scope>svg.pl');if(old)old.remove();
+    var r=li.getBoundingClientRect();if(!li.offsetWidth)return;
+    var sc=r.width/li.offsetWidth||1,ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+    svg.setAttribute('class','pl');svg.setAttribute('width',li.offsetWidth);svg.setAttribute('height',li.offsetHeight);
+    var n=0;
+    li.querySelectorAll(':scope>.pgroups>.pg').forEach(function(g){
+      if(getComputedStyle(g).display==='none')return;
+      var a=li.querySelector(':scope>.prow2 [data-a="'+g.dataset.g+'"]');if(!a)return;
+      var ar=a.getBoundingClientRect(),gr=g.getBoundingClientRect();
+      var x1=(ar.left+ar.width/2-r.left)/sc,y1=(ar.bottom-r.top)/sc+2,x2=(gr.left+gr.width/2-r.left)/sc,y2=(gr.top-r.top)/sc;
+      var ym=y1+14+n*7;n++;
+      var col=g.dataset.c||'#b6dcd6';g.style.setProperty('--ln',col);
+      var p=document.createElementNS(ns,'path');
+      p.setAttribute('d','M'+x1+' '+y1+' V'+ym+' H'+x2+' V'+y2);
+      p.setAttribute('fill','none');p.setAttribute('stroke',col);p.setAttribute('stroke-width','2.5');p.setAttribute('stroke-linejoin','round');
+      svg.appendChild(p);
+    });
+    li.appendChild(svg);
+  });
+}
+window.addEventListener('resize',drawPoly);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(drawPoly);
+function renderStats(){
+  var n=S.people.length,g=0,alive=0,m=0,f=0;
+  S.people.forEach(function(p){g=Math.max(g,gen(p));if(!p.wafat)alive++;p.gender==='L'?m++:f++;});
+  function s(v,l){return '<div class="stat"><b>'+v+'</b><span>'+l+'</span></div>'}
+  $('#stats').innerHTML=s(n,'Anggota')+s(n?g:0,'Generasi keturunan')+s(alive,'Masih hidup')+s(m+' / '+f,'Laki-laki / Perempuan');
+}
+function emptyHTML(){return '<div class="empty"><h3>Belum ada anggota keluarga</h3><p>Mulailah dari leluhur tertua, lalu tambahkan anak dan pasangannya.</p><button class="btn pri" data-new="1">+ Tambah leluhur pertama</button></div>'}
+function renderTree(){
+  if(!S.people.length)return emptyHTML();
+  var seen={},h=roots().map(function(r){return unit(r,seen)}).join('');
+  return legend()+'<div class="tools"><button class="btn sm" data-z="-">Perkecil −</button><button class="btn sm" data-z="+">Perbesar +</button><button class="btn sm" data-z="0">100%</button><button class="btn sm" data-all="open">Buka semua</button><button class="btn sm" data-all="close">Lipat semua</button><span class="hint">Klik kartu untuk detail &middot; ❤ pasangan &middot; 💔 bercerai</span></div><div class="canvas" id="canvas"><div class="tree" style="zoom:'+zoom+'"><ul>'+h+'</ul></div></div>';
+}
+function renderList(){
+  if(!S.people.length)return emptyHTML();
+  var list=S.people.filter(function(p){return match(p)&&(flt==='all'||(flt==='hidup'?!p.wafat:!!p.wafat))});
+  var h=legend()+'<div class="chips">'+[['all','Semua'],['hidup','Masih hidup'],['wafat','Almarhum/ah']].map(function(c){return '<button class="chip" data-f="'+c[0]+'" aria-pressed="'+(flt===c[0])+'">'+c[1]+'</button>'}).join('')+'</div>';
+  if(!list.length)return h+'<div class="empty"><p>Tidak ada anggota yang cocok.</p></div>';
+  var gs={};list.forEach(function(p){(gs[gen(p)]=gs[gen(p)]||[]).push(p)});
+  Object.keys(gs).sort(function(a,b){return a-b}).forEach(function(k){
+    h+='<div class="gen">'+genLabel(+k)+' <small style="font:14px Nunito;color:var(--mute)">('+gs[k].length+' orang)</small></div><div class="grid">'+gs[k].sort(byBirth).map(function(p){return card(p)}).join('')+'</div>';
+  });
+  return h;
+}
+function renderSilsilah(){
+  $('#famName').value=S.nama;
+  $('#note').hidden=!S.sample;
+  $('#vTree').setAttribute('aria-pressed',view==='tree');
+  $('#vList').setAttribute('aria-pressed',view==='list');
+  computeTrah();renderStats();
+  var keep=$('#canvas');var sl=keep?keep.scrollLeft:0,st=keep?keep.scrollTop:0;
+  $('#view').innerHTML=view==='tree'?renderTree():renderList();
+  var c=$('#canvas');if(c){c.scrollLeft=sl;c.scrollTop=st}
+  drawPoly();
+}
+
+/* ---------- Dialogs ---------- */
+var dlg=$('#dlg'),body=$('#dlgBody');
+function openDlg(html){body.innerHTML=html;if(!dlg.open)dlg.showModal()}
+function closeDlg(){if(dlg.open)dlg.close()}
+dlg.addEventListener('click',function(e){if(e.target===dlg)closeDlg()});
+
+function names(items){return items.length?'<div class="rl">'+items.map(function(x){return '<button data-id="'+x.p.id+'">'+esc(x.p.nama)+(x.note?' <small>'+esc(x.note)+'</small>':'')+'</button>'}).join('')+'</div>':'<span style="color:var(--mute)">—</span>'}
+function almText(p){return p.gender==='L'?'Almarhum':'Almarhumah'}
+function detail(id){
+  var p=P(id);if(!p)return;
+  var ss=spouses(p),many=ss.length>1;
+  var ks=S.people.filter(function(c){return c.ayahId===p.id||c.ibuId===p.id}).sort(byBirth);
+  var sib=S.people.filter(function(c){return c.id!==p.id&&((p.ayahId&&c.ayahId===p.ayahId)||(p.ibuId&&c.ibuId===p.ibuId))});
+  var kand=sib.filter(function(c){return c.ayahId===p.ayahId&&c.ibuId===p.ibuId}),tiri=sib.filter(function(c){return kand.indexOf(c)<0});
+  var tua=[];if(P(p.ayahId))tua.push({p:P(p.ayahId),note:'ayah'});if(P(p.ibuId))tua.push({p:P(p.ibuId),note:'ibu'});
+  var spI=ss.map(function(x,i){return {p:x.p,note:(many?istri(p,i):'')+(x.m.status==='cerai'?(many?' · ':'')+'cerai':'')}});
+  var kI=ks.map(function(c){
+    var o=P(c.ayahId===p.id?c.ibuId:c.ayahId);
+    var notes=[];
+    if(c.anakKe)notes.push('anak ke-'+c.anakKe);
+    if(many&&o)notes.push('bersama '+o.nama.split(' ')[0]);
+    return {p:c,note:notes.join(' · ')};
+  });
+  var tI=tiri.map(function(c){return {p:c,note:c.ayahId===p.ayahId&&p.ayahId?'se-ayah':'se-ibu'}});
+  var av='background:var(--'+p.gender+')';
+  var h='<div class="dh"><span class="avl" style="'+av+'">'+esc(p.nama.charAt(0).toUpperCase())+'</span><div><h2>'+(p.wafat?'<span class="alm">'+(p.gender==='L'?'Alm.':'Almh.')+'</span> ':'')+esc(p.nama)+'</h2><p>'+(p.gender==='L'?'Laki-laki':'Perempuan')+' &middot; '+genLabel(gen(p))+(p.anakKe?' &middot; Anak ke-'+esc(p.anakKe):'')+(p.wafat?' &middot; '+almText(p):'')+'</p></div><button class="x" data-close aria-label="Tutup">&times;</button></div><div class="db"><dl class="kv">'
+   +'<dt>Status</dt><dd><b style="color:var(--sc)" class="s-'+status(p)+'">'+({trah:'Trah (keturunan asli)',mantu:'Mantu / pasangan trah',angkat:'Anak angkat / keturunan angkat',luar:'Luar trah'})[status(p)]+'</b>'+(p.pendiri?' &middot; Pendiri trah':'')+'</dd>'
+   +'<dt>Anak ke</dt><dd>'+(p.anakKe?'Anak ke-'+esc(p.anakKe):'—')+'</dd><dt>Lahir</dt><dd>'+(esc(tgl(p.lahir))||'—')+'</dd>'
+   +(p.wafat?'<dt>Wafat</dt><dd>'+esc(tgl(p.wafat))+'</dd>':'')
+   +'<dt>Usia</dt><dd>'+(umur(p)||'—')+(p.wafat&&umur(p)?' (saat wafat)':'')+'</dd>'
+   +'<dt>Pekerjaan</dt><dd>'+(esc(p.pekerjaan)||'—')+'</dd>'
+   +'<dt>Alamat</dt><dd>'+(esc(p.alamat)||'—')+'</dd>'
+   +'<dt>Catatan</dt><dd>'+(esc(p.catatan)||'—')+'</dd></dl>'
+   +'<div class="rel">Orang tua</div>'+names(tua)
+   +'<div class="rel">'+(p.gender==='L'?'Istri':'Suami')+' / pasangan ('+ss.length+')</div>'+names(spI)
+   +'<div class="rel">Anak ('+ks.length+')</div>'+names(kI)
+   +'<div class="rel">Saudara kandung ('+kand.length+')</div>'+names(kand.map(function(c){return {p:c,note:''}}))
+   +(tiri.length?'<div class="rel">Saudara tiri ('+tiri.length+')</div>'+names(tI):'')
+   +'</div><div class="df"><button class="btn danger" data-del="'+p.id+'">Hapus</button><button class="btn" data-addchild="'+p.id+'">+ Anak</button><button class="btn" data-addspouse="'+p.id+'">+ Pasangan</button><button class="btn pri" data-edit="'+p.id+'">Ubah</button></div>';
+  openDlg(h);
+}
+function opts(list,sel,blank){return '<option value="">'+blank+'</option>'+list.map(function(x){return '<option value="'+x.id+'"'+(x.id===sel?' selected':'')+'>'+esc(x.nama)+(x.lahir?' ('+year(x.lahir)+')':'')+'</option>'}).join('')}
+function spBox(){
+  var rows=tmpSp.map(function(t,i){var x=P(t.id);return '<div class="sprow"><b>'+esc(x?x.nama:'?')+'</b><select data-spst="'+i+'" aria-label="Status pernikahan"><option value="">Menikah</option><option value="cerai"'+(t.status==='cerai'?' selected':'')+'>Bercerai</option></select><button type="button" class="btn sm danger" data-sprm="'+i+'">Lepas</button></div>'}).join('')||'<p style="color:var(--mute);margin:0 0 8px">Belum ada pasangan.</p>';
+  var self=curSelf?P(curSelf):null;
+  var cand=S.people.filter(function(x){return x.id!==curSelf&&!tmpSp.some(function(t){return t.id===x.id})&&!(self&&related(x,self))});
+  return rows+'<div class="sprow"><select id="f_spadd" aria-label="Pilih pasangan" style="flex:1;min-width:150px">'+opts(cand,'','— Pilih pasangan —')+'</select><button type="button" class="btn sm" data-spadd="1">+ Tambah</button></div>';
+}
+function formSilsilah(init){
+  var p=init.id?P(init.id):null;
+  var d=p||{nama:'',gender:init.gender||'L',lahir:'',wafat:'',pekerjaan:'',alamat:'',catatan:'',ayahId:init.ayahId||'',ibuId:init.ibuId||'',anakKe:init.anakKe||''};
+  curSelf=p?p.id:null;
+  tmpSp=p?spouses(p).map(function(x){return {id:x.p.id,status:x.m.status||''}}):(init.spouseId?[{id:init.spouseId,status:''}]:[]);
+  var ok=function(x){return !curSelf||!under(x,curSelf)};
+  var h='<div class="dh"><div><h2>'+(p?'Ubah anggota':'Tambah anggota')+'</h2><p>Atur ayah, ibu, urutan anak ke-, dan pasangan (boleh lebih dari satu).</p></div><button class="x" data-close aria-label="Tutup">&times;</button></div><form id="frm" class="db" autocomplete="off">'
+   +'<div class="fld"><label for="f_nama">Nama lengkap *</label><input id="f_nama" required maxlength="80" value="'+esc(d.nama)+'"></div>'
+   +'<div class="row3"><div class="fld"><label for="f_g">Jenis kelamin</label><select id="f_g"><option value="L"'+(d.gender==='L'?' selected':'')+'>Laki-laki</option><option value="P"'+(d.gender==='P'?' selected':'')+'>Perempuan</option></select></div>'
+   +'<div class="fld"><label for="f_anakKe">Anak ke-</label><input id="f_anakKe" type="number" min="1" max="50" placeholder="mis: 1" value="'+esc(d.anakKe||'')+'"></div>'
+   +'<div class="fld"><label for="f_lahir">Tanggal lahir</label><input id="f_lahir" type="date" value="'+esc(d.lahir)+'"></div></div>'
+   +'<div class="fld chk"><input type="checkbox" id="f_dead"'+(d.wafat?' checked':'')+'><label for="f_dead">Sudah wafat (almarhum/ah)</label></div>'
+   +'<div class="fld chk"><input type="checkbox" id="f_pend"'+(d.pendiri?' checked':'')+'><label for="f_pend">Pendiri / leluhur trah (awal garis keturunan asli)</label></div><div class="fld chk"><input type="checkbox" id="f_ang"'+(d.angkat?' checked':'')+'><label for="f_ang">Anak angkat (bukan keturunan biologis)</label></div>'
+   +'<div class="fld" id="wrapWafat"'+(d.wafat?'':' hidden')+'><label for="f_wafat">Tanggal wafat</label><input id="f_wafat" type="date" value="'+esc(d.wafat)+'"></div>'
+   +'<div class="row2"><div class="fld"><label for="f_ayah">Ayah</label><select id="f_ayah">'+opts(S.people.filter(function(x){return x.gender==='L'&&ok(x)}),d.ayahId,'— Tidak diketahui —')+'</select></div>'
+   +'<div class="fld"><label for="f_ibu">Ibu</label><select id="f_ibu">'+opts(S.people.filter(function(x){return x.gender==='P'&&ok(x)}),d.ibuId,'— Tidak diketahui —')+'</select></div></div>'
+   +'<div class="fld"><label>Pasangan (pernikahan)</label><div id="spBox">'+spBox()+'</div></div>'
+   +'<div class="row2"><div class="fld"><label for="f_job">Pekerjaan</label><input id="f_job" maxlength="80" value="'+esc(d.pekerjaan)+'"></div>'
+   +'<div class="fld"><label for="f_addr">Kota / alamat</label><input id="f_addr" maxlength="120" value="'+esc(d.alamat)+'"></div></div>'
+   +'<div class="fld"><label for="f_note">Catatan</label><textarea id="f_note" rows="2" maxlength="400">'+esc(d.catatan)+'</textarea></div><div class="err" id="ferr"></div></form>'
+   +'<div class="df"><button class="btn" data-close>Batal</button><button class="btn pri" id="saveBtn" data-saveid="'+(p?p.id:'')+'">Simpan</button></div>';
+  openDlg(h);
+  $('#f_dead').addEventListener('change',function(){$('#wrapWafat').hidden=!this.checked});
+  if(!p)$('#f_nama').focus();
+}
+function saveFormSilsilah(id){
+  var nama=$('#f_nama').value.trim();if(!nama){$('#ferr').textContent='Nama wajib diisi.';return}
+  var lahir=$('#f_lahir').value,dead=$('#f_dead').checked,wafat=dead?$('#f_wafat').value:'';
+  if(wafat&&lahir&&wafat<lahir){$('#ferr').textContent='Tanggal wafat tidak boleh sebelum tanggal lahir.';return}
+  var akRaw=$('#f_anakKe').value.trim(),akNum=akRaw?parseInt(akRaw,10):'';
+  if(akRaw&&(!akNum||akNum<1)){$('#ferr').textContent='Urutan "Anak ke-" harus berupa angka positif (1, 2, dst).';return}
+  var p=id?P(id):{id:uid('p')};
+  p.nama=nama;p.gender=$('#f_g').value;p.anakKe=akNum||'';p.lahir=lahir;p.wafat=wafat;p.pekerjaan=$('#f_job').value.trim();p.alamat=$('#f_addr').value.trim();p.catatan=$('#f_note').value.trim();
+  p.ayahId=$('#f_ayah').value;p.ibuId=$('#f_ibu').value;p.pendiri=$('#f_pend').checked;p.angkat=$('#f_ang').checked;
+  if(!id)S.people.push(p);
+  S.marriages=S.marriages.filter(function(m){if(m.a!==p.id&&m.b!==p.id)return true;var o=m.a===p.id?m.b:m.a;return tmpSp.some(function(t){return t.id===o})});
+  tmpSp.forEach(function(t){
+    var m=S.marriages.find(function(m){return (m.a===p.id&&m.b===t.id)||(m.b===p.id&&m.a===t.id)});
+    if(m)m.status=t.status;else S.marriages.push({id:uid('m'),a:p.id,b:t.id,status:t.status});
+  });
+  saveSilsilah();renderSilsilah();detail(p.id);
+}
+function delSilsilah(id){
+  var p=P(id),ks=S.people.filter(function(c){return c.ayahId===id||c.ibuId===id});
+  openDlg('<div class="dh"><div><h2>Hapus '+esc(p.nama)+'?</h2><p>Tindakan ini tidak bisa dibatalkan.</p></div><button class="x" data-close aria-label="Tutup">&times;</button></div><div class="db">'+(ks.length?'<p>'+ks.length+' anak ('+ks.map(function(k){return esc(k.nama)}).join(', ')+') tidak ikut terhapus, tetapi data ayah/ibunya dikosongkan. Anda bisa mengaturnya kembali lewat menu Ubah.</p>':'<p>Data anggota ini akan dihapus dari silsilah.</p>')+'</div><div class="df"><button class="btn" data-id="'+id+'">Batal</button><button class="btn danger" data-delok="'+id+'">Ya, hapus</button></div>');
+}
+function doDelSilsilah(id){
+  S.people.forEach(function(x){if(x.ayahId===id)x.ayahId='';if(x.ibuId===id)x.ibuId=''});
+  S.marriages=S.marriages.filter(function(m){return m.a!==id&&m.b!==id});
+  S.people=S.people.filter(function(x){return x.id!==id});
+  saveSilsilah();renderSilsilah();closeDlg();
+}
+function dataDlg(){
+  var wipeBtn = can.wipeSilsilah() ? '<button class="btn danger" id="wipe">Hapus semua data</button>' : '';
+  openDlg('<div class="dh"><div><h2>Cadangan data silsilah</h2><p>Salin teks di bawah untuk mencadangkan, atau tempel untuk memulihkan data silsilah.</p></div><button class="x" data-close aria-label="Tutup">&times;</button></div><div class="db"><div class="fld"><textarea class="json" id="jsonBox" spellcheck="false">'+esc(JSON.stringify({nama:S.nama,people:S.people,marriages:S.marriages}))+'</textarea></div><div class="err" id="jerr"></div></div><div class="df">'+wipeBtn+'<button class="btn" id="copyJ">Salin</button><button class="btn pri" id="impJ">Pulihkan dari teks</button></div>');
+}
+function jump(id){
+  var el=document.querySelector('.card[data-id="'+id+'"]');if(!el)return;
+  el.scrollIntoView({block:'center',inline:'center',behavior:'smooth'});
+  el.classList.add('flash');setTimeout(function(){el.classList.remove('flash')},2600);
+}
+
+/* ==================== MANAJEMEN MODULE ==================== */
+function manTabIcon(id){
+  var p = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"';
+  if(id === 'aturan') return '<svg ' + p + '><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 15 2 2 4-4"/></svg>';
+  if(id === 'anggota') return '<svg ' + p + '><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
+  if(id === 'pengaturan') return '<svg ' + p + '><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>';
+  if(id === 'akun') return '<svg ' + p + '><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="10" r="2.5"/><path d="M8.5 16.5a4 4 0 0 1 7 0"/></svg>';
+  return '<svg ' + p + '><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>';
+}
+
+function renderManajemen(){
+  var tabs = [
+    ['aturan', 'Aturan Paguyuban'],
+    ['anggota', 'Anggota Aktif & Iuran'],
+    ['pengaturan', 'Pengaturan Iuran'],
+    ['akun', 'Akun Pengguna'],
+    ['firebase', 'Database Firebase']
+  ];
+  var banner = '';
+  if(currentUser.role === 'anggota'){
+    banner = '<div class="info-banner"><span><b>Mode Lihat Saja (Anggota):</b> Anda dapat melihat seluruh aturan, anggota aktif, dan pengaturan paguyuban, tetapi hanya Admin/Pengurus yang dapat mengubah data manajemen.</span></div>';
+  } else if(currentUser.role === 'pengurus'){
+    banner = '<div class="info-banner ok"><span><b>Akses Pengurus:</b> Anda dapat mengelola data <b>Anggota Aktif &amp; Pembayaran Iuran</b>. Perubahan <b>Aturan</b>, <b>Pengaturan Nominal</b>, <b>Akun</b>, dan <b>Firebase</b> hanya dapat dilakukan oleh Admin.</span></div>';
+  }
+
+  var h = ''
+    + '<div class="sec-head">'
+    + '  <div><h1>Manajemen Paguyuban</h1><p>Aturan kesepakatan bersama, anggota paguyuban aktif, pengaturan iuran &amp; koneksi database.</p></div>'
+    + '</div>'
+    + banner
+    + '<div class="subtabs" role="tablist">'
+    + tabs.map(function(t){
+        return '<button class="subtab" role="tab" data-act="man-tab" data-tab="' + t[0] + '" aria-selected="' + (manTab === t[0]) + '">'
+          + '<span class="subtab-ic">' + manTabIcon(t[0]) + '</span>'
+          + '<span>' + t[1] + '</span>'
+          + '</button>';
+      }).join('')
+    + '</div>';
+
+  if(manTab === 'aturan') h += renderManAturan();
+  else if(manTab === 'anggota') h += renderManAnggota();
+  else if(manTab === 'pengaturan') h += renderManPengaturan();
+  else if(manTab === 'akun') h += renderManAkun();
+  else if(manTab === 'firebase') h += renderManFirebase();
+
+  $('#sec-manajemen').innerHTML = h;
+}
+
+function renderManAturan(){
+  var addBtn = can.editAturan() ? '<button class="btn pri sm" data-act="modal-aturan">+ Tambah Aturan</button>' : '<span class="tag-pill">Hanya Admin yang dapat mengubah aturan</span>';
+  var rows = APP.aturan.length
+    ? APP.aturan.map(function(r){
+        var btns = can.editAturan()
+          ? '<div style="display:flex;gap:6px"><button class="btn sm" data-act="modal-aturan" data-key="' + r.id + '">Ubah</button><button class="btn sm danger" data-act="del-aturan" data-key="' + r.id + '">Hapus</button></div>'
+          : '';
+        return '<div class="item-box">'
+          + '  <div style="flex:1;min-width:220px">'
+          + '    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px">'
+          + (r.pasal ? '<span class="tag-pill">' + esc(r.pasal) + '</span>' : '')
+          + '      <span class="tag-pill ' + (r.aktif ? 'ok' : 'off') + '">' + (r.aktif ? 'Berlaku' : 'Non-aktif') + '</span>'
+          + '    </div>'
+          + '    <h3>' + esc(r.judul) + '</h3>'
+          + '    <p>' + esc(r.isi) + '</p>'
+          + '    <div class="meta-line"><span>Disepakati: ' + esc(tgl(r.tanggal) || '—') + '</span></div>'
+          + '  </div>'
+          + btns
+          + '</div>';
+      }).join('')
+    : '<div class="empty"><h3>Belum ada aturan tercatat</h3><p>Tambahkan aturan paguyuban yang telah disepakati bersama.</p></div>';
+
+  return '<div class="panel">'
+    + '  <div class="panel-head"><div><h2>Aturan Kesepakatan Paguyuban</h2><p style="margin:0;color:var(--mute);font-size:14px">Semua aturan resmi yang telah disetujui oleh kesepakatan anggota.</p></div>' + addBtn + '</div>'
+    + '  <div class="list-cards">' + rows + '</div>'
+    + '</div>';
+}
+
+function renderManAnggota(){
+  var akt = activeAnggota();
+  var addBtn = can.editAnggota() ? '<button class="btn pri sm" data-act="modal-anggota">+ Tambah Anggota Aktif</button>' : '';
+  var rows = APP.anggota.length
+    ? APP.anggota.map(function(a){
+        var sil = a.silsilahId ? P(a.silsilahId) : null;
+        var pay = findPayment(a.id, manMonth) || { iuranPaid: false, konsumsiPaid: false };
+        var actBtns = can.editAnggota()
+          ? '<div style="display:flex;gap:6px"><button class="btn sm" data-act="modal-anggota" data-key="' + a.id + '">Ubah</button><button class="btn sm danger" data-act="del-anggota" data-key="' + a.id + '">Hapus</button></div>'
+          : '';
+        return '<div class="item-box">'
+          + '  <div style="flex:1;min-width:220px">'
+          + '    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px">'
+          + '      <span class="tag-pill ' + (a.aktif && a.setujuIuran ? 'ok' : 'off') + '">' + (a.aktif && a.setujuIuran ? 'Anggota Aktif (Setuju Iuran)' : 'Non-aktif / Belum Setuju') + '</span>'
+          + (a.ikutArisan ? '<span class="tag-pill warn">Peserta Arisan</span>' : '')
+          + (sil ? '<span class="tag-pill">Silsilah: ' + esc(sil.nama) + '</span>' : '')
+          + '    </div>'
+          + '    <h3>' + esc(a.nama) + '</h3>'
+          + '    <div class="meta-line"><span>Telp/WA: ' + esc(a.telepon || '—') + '</span><span>&middot;</span><span>Alamat: ' + esc(a.alamat || '—') + '</span><span>&middot;</span><span>Gabung: ' + esc(tgl(a.tglGabung) || '—') + '</span></div>'
+          + '  </div>'
+          + '  <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">'
+          + actBtns
+          + '    <div style="display:flex;gap:6px;flex-wrap:wrap">'
+          + '      <button class="toggle-btn ' + (pay.iuranPaid ? 'paid' : '') + '" ' + (can.editIuran() ? '' : 'disabled') + ' data-act="toggle-iuran" data-key="' + a.id + '" data-kind="iuran">' + (pay.iuranPaid ? '&#10003; Iuran Lunas' : 'Iuran Belum') + '</button>'
+          + '      <button class="toggle-btn ' + (pay.konsumsiPaid ? 'paid' : '') + '" ' + (can.editIuran() ? '' : 'disabled') + ' data-act="toggle-iuran" data-key="' + a.id + '" data-kind="konsumsi">' + (pay.konsumsiPaid ? '&#10003; Konsumsi Lunas' : 'Konsumsi Belum') + '</button>'
+          + '    </div>'
+          + '  </div>'
+          + '</div>';
+      }).join('')
+    : '<div class="empty"><h3>Belum ada anggota paguyuban</h3><p>Tambahkan anggota yang menyetujui pembayaran iuran rutin.</p></div>';
+
+  var paySum = computeFinancials(manMonth);
+  return '<div class="panel">'
+    + '  <div class="panel-head">'
+    + '    <div><h2>Anggota Paguyuban Aktif (' + akt.length + ' Orang)</h2><p style="margin:0;color:var(--mute);font-size:14px">Anggota yang telah setuju membayar iuran tetap (' + rp(APP.settings.iuranTetap) + ') &amp; uang konsumsi (' + rp(APP.settings.uangKonsumsi) + ').</p></div>'
+    + '    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
+    + '      <label style="font-size:13px;font-weight:700;color:var(--mute)">Periode: <input type="month" id="manMonthPicker" value="' + esc(manMonth) + '" style="border:1.5px solid var(--line);border-radius:10px;padding:6px 10px;background:#fff"></label>'
+    + addBtn
+    + '    </div>'
+    + '  </div>'
+    + '  <div class="info-banner ok" style="margin-bottom:12px"><span>Rekap Periode <b>' + esc(monthLabel(manMonth)) + '</b>: Iuran Terkumpul <b>' + rp(paySum.totalIuran) + '</b> (' + paySum.countIuranPaid + ' orang) &middot; Uang Konsumsi <b>' + rp(paySum.totalKonsumsi) + '</b> (' + paySum.countKonsumsiPaid + ' orang)</span></div>'
+    + '  <div class="list-cards">' + rows + '</div>'
+    + '</div>';
+}
+
+function renderManPengaturan(){
+  var s = APP.settings;
+  var dis = can.editPengaturan() ? '' : ' disabled';
+  return '<div class="panel">'
+    + '  <div class="panel-head"><div><h2>Pengaturan Iuran &amp; Paguyuban</h2><p style="margin:0;color:var(--mute);font-size:14px">Tentukan besaran iuran tetap anggota dan besaran uang konsumsi.</p></div>'
+    + (!can.editPengaturan() ? '<span class="tag-pill warn">Hanya Admin yang dapat mengubah pengaturan</span>' : '')
+    + '  </div>'
+    + '  <form id="settingsForm">'
+    + '    <div class="row2">'
+    + '      <div class="fld"><label for="st_nama">Nama Paguyuban</label><input id="st_nama" value="' + esc(s.namaPaguyuban) + '"' + dis + '></div>'
+    + '      <div class="fld"><label for="st_periode">Frekuensi / Periode Iuran</label><select id="st_periode"' + dis + '><option value="Bulanan"' + (s.periodeLabel === 'Bulanan' ? ' selected' : '') + '>Bulanan</option><option value="Pertemuan"' + (s.periodeLabel === 'Pertemuan' ? ' selected' : '') + '>Per Pertemuan</option></select></div>'
+    + '    </div>'
+    + '    <div class="row2">'
+    + '      <div class="fld"><label for="st_iuran">Besaran Iuran Tetap Anggota (Rp)</label><input id="st_iuran" type="number" min="0" step="1000" value="' + Number(s.iuranTetap || 0) + '"' + dis + '></div>'
+    + '      <div class="fld"><label for="st_konsumsi">Besaran Uang Konsumsi (Rp)</label><input id="st_konsumsi" type="number" min="0" step="1000" value="' + Number(s.uangKonsumsi || 0) + '"' + dis + '></div>'
+    + '    </div>'
+    + '    <div class="fld"><label for="st_note">Catatan Kesepakatan</label><textarea id="st_note" rows="2"' + dis + '>' + esc(s.catatanPengaturan || '') + '</textarea></div>'
+    + '    <div class="err" id="stErr"></div>'
+    + (can.editPengaturan() ? '<button type="submit" class="btn pri">Simpan Pengaturan</button>' : '')
+    + '  </form>'
+    + '</div>';
+}
+
+function renderManAkun(){
+  var addBtn = can.editUsers() ? '<button class="btn pri sm" data-act="modal-user">+ Tambah Akun Anggota</button>' : '<span class="tag-pill warn">Hanya Admin yang dapat mengelola akun</span>';
+  var rows = APP.users.map(function(u){
+    var acts = can.editUsers()
+      ? '<button class="btn sm" data-act="modal-user" data-key="' + u.id + '">Ubah / Password</button>'
+        + (u.id !== currentUser.id ? ' <button class="btn sm danger" data-act="del-user" data-key="' + u.id + '">Hapus</button>' : '')
+      : '—';
+    return '<tr>'
+      + '<td><b>' + esc(u.username) + '</b></td>'
+      + '<td>' + esc(u.nama) + '</td>'
+      + '<td><span class="role-badge ' + u.role + '">' + roleLabel(u.role) + '</span></td>'
+      + '<td><span class="tag-pill ' + (u.active !== false ? 'ok' : 'off') + '">' + (u.active !== false ? 'Aktif' : 'Non-aktif') + '</span></td>'
+      + '<td>' + acts + '</td>'
+      + '</tr>';
+  }).join('');
+
+  return '<div class="panel">'
+    + '  <div class="panel-head"><div><h2>Kelola Akun Pengguna</h2><p style="margin:0;color:var(--mute);font-size:14px">Atur siapa saja anggota paguyuban yang memiliki akses login (Admin, Pengurus, Anggota).</p></div>' + addBtn + '</div>'
+    + '  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Username</th><th>Nama</th><th>Level / Role</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+    + '</div>';
+}
+
+function renderManFirebase(){
+  var saved = loadFbConfig();
+  var cfgStr = saved && saved.config ? JSON.stringify(saved.config, null, 2) : '';
+  var colName = (saved && saved.collection) || FB.collection || 'paguyuban_v2';
+  var dis = can.editPengaturan() ? '' : ' disabled';
+
+  return '<div class="panel">'
+    + '  <div class="panel-head"><div><h2>Koneksi Database Firebase (Cloud Firestore)</h2><p style="margin:0;color:var(--mute);font-size:14px">Hubungkan aplikasi ke Firebase Firestore agar data silsilah, anggota, iuran &amp; arisan tersinkron online antar perangkat.</p></div>'
+    + '  <span class="' + ($('#cloudPill') ? $('#cloudPill').className : 'sync-pill') + '"><span class="sync-dot"></span> ' + esc(FB.msg) + '</span></div>'
+    + (!can.editPengaturan() ? '<div class="info-banner warn">Hanya Admin yang dapat mengubah konfigurasi Firebase.</div>' : '')
+    + '  <form id="fbForm">'
+    + '    <div class="fld"><label for="fb_col">Nama Koleksi Firestore</label><input id="fb_col" value="' + esc(colName) + '" placeholder="paguyuban_v2"' + dis + '></div>'
+    + '    <div class="fld"><label for="fb_cfg">Tempel firebaseConfig (JSON atau objek JS dari Firebase Console)</label>'
+    + '      <textarea id="fb_cfg" class="json" placeholder=\'{\n  "apiKey": "AIza...",\n  "authDomain": "proyek-anda.firebaseapp.com",\n  "projectId": "proyek-anda",\n  "storageBucket": "proyek-anda.appspot.com",\n  "messagingSenderId": "123456",\n  "appId": "1:123456:web:abc"\n}\'' + dis + '>' + esc(cfgStr) + '</textarea>'
+    + '    </div>'
+    + '    <div class="err" id="fbErr"></div>'
+    + (can.editPengaturan()
+        ? '<div style="display:flex;flex-wrap:wrap;gap:8px">'
+          + '  <button type="submit" class="btn pri">Simpan &amp; Hubungkan Firebase</button>'
+          + '  <button type="button" class="btn" data-act="fb-push">Unggah Data Lokal ke Firebase</button>'
+          + '  <button type="button" class="btn" data-act="fb-pull">Ambil Data dari Firebase</button>'
+          + '  <button type="button" class="btn danger" data-act="fb-disconnect">Putuskan / Mode Lokal</button>'
+          + '</div>'
+        : '')
+    + '  </form>'
+    + '</div>'
+    + '<div class="panel">'
+    + '  <h3>Panduan Singkat Setup Firebase Firestore</h3>'
+    + '  <ol style="margin:8px 0 12px;padding-left:20px;font-size:14px">'
+    + '    <li>Buka <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebase Console</a>, buat proyek baru (misal <b>paguyuban-keluarga</b>).</li>'
+    + '    <li>Tambahkan aplikasi Web (ikon <code>&lt;/&gt;</code>) lalu salin objek <code>firebaseConfig</code>.</li>'
+    + '    <li>Buka menu <b>Build &rarr; Firestore Database &rarr; Create database</b> (pilih mode Test / sesuaikan Rules).</li>'
+    + '    <li>Tempel <code>firebaseConfig</code> di kolom atas, lalu klik <b>Simpan &amp; Hubungkan Firebase</b>, kemudian klik <b>Unggah Data Lokal ke Firebase</b> untuk pengisian awal.</li>'
+    + '    <li>Jika ingin di-host online untuk semua anggota, salin kode konfigurasi di bawah ini ke variabel <code>DEFAULT_FIREBASE_CONFIG</code> di file HTML lalu deploy ke <b>Firebase Hosting</b>.</li>'
+    + '  </ol>'
+    + '  <div class="code-box">' + esc('rules_version = \'2\';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /' + colName + '/{doc} {\n      allow read, write: if true; // Untuk uji coba awal; gunakan Firebase Auth untuk produksi\n    }\n  }\n}') + '</div>'
+    + '</div>';
+}
+
+/* ==================== ARISAN MODULE ==================== */
+function renderArisan(){
+  var ar = APP.arisan;
+  var akt = activeAnggota();
+  var validPeserta = ar.pesertaIds.map(findAnggota).filter(Boolean);
+  var pot = Number(ar.besaran || 0) * validPeserta.length;
+  var canEditSet = can.editArisanSettings();
+  var disSet = (canEditSet && !ar.drawn) ? '' : ' disabled';
+
+  var h = ''
+    + '<div class="sec-head">'
+    + '  <div><h1>Arisan Online Paguyuban</h1><p>Sistem arisan 1 kali pengocokan online untuk menentukan urutan pemenang seluruh anggota.</p></div>'
+    + '</div>';
+
+  var drawBtnHtml = '';
+  if(!ar.drawn){
+    if(can.drawArisan()){
+      drawBtnHtml = '<button class="btn warn" data-act="kocok-arisan" ' + (validPeserta.length < 2 || Number(ar.jumlahBulan) < 1 ? 'disabled' : '') + '>&#127922; Kocok Arisan Sekarang (1x Pengocokan)</button>';
+    } else {
+      drawBtnHtml = '<span class="tag-pill">Menunggu Admin / Pengurus melakukan pengocokan</span>';
+    }
+  } else {
+    drawBtnHtml = '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
+      + '<span class="tag-pill ok">&#10003; Sudah Dikocok 1 Kali (' + esc(tgl(ar.drawnAt.slice(0,10))) + ')</span>'
+      + (can.resetArisan() ? '<button class="btn sm danger" data-act="reset-arisan">Reset / Kocok Ulang (Admin)</button>' : '')
+      + '</div>';
+  }
+
+  h += '<div class="draw-hero">'
+    + '  <div>'
+    + '    <h2 style="margin:0 0 4px">Status: ' + (ar.drawn ? 'Jadwal Pemenang Telah Ditentukan' : 'Siap Dikocok (1 Kali Untuk Semua Anggota)') + '</h2>'
+    + '    <p style="margin:0;font-size:14px;color:#78350f">Peserta: <b>' + validPeserta.length + ' anggota</b> &middot; Besaran: <b>' + rp(ar.besaran) + '</b>/bulan &middot; Durasi: <b>' + ar.jumlahBulan + ' bulan</b> &middot; Total Perolehan: <b>' + rp(pot) + '</b></p>'
+    + '  </div>'
+    + drawBtnHtml
+    + '</div>';
+
+  h += '<div class="panel">'
+    + '  <div class="panel-head"><div><h2>Pengaturan Arisan</h2><p style="margin:0;color:var(--mute);font-size:14px">Input besaran uang arisan, jumlah bulan yang dikocok, dan peserta arisan.</p></div>'
+    + (!canEditSet ? '<span class="tag-pill warn">Hanya Admin yang dapat mengubah pengaturan arisan</span>' : (ar.drawn ? '<span class="tag-pill">Terkunci karena sudah dikocok (Reset untuk mengubah)</span>' : ''))
+    + '  </div>'
+    + '  <form id="arisanSetForm">'
+    + '    <div class="row3">'
+    + '      <div class="fld"><label for="ar_besaran">Besaran Uang Arisan / Bulan (Rp)</label><input id="ar_besaran" type="number" min="0" step="5000" value="' + Number(ar.besaran || 0) + '"' + disSet + '></div>'
+    + '      <div class="fld"><label for="ar_bulan">Jumlah Bulan yang Dikocok</label><div style="display:flex;gap:6px"><input id="ar_bulan" type="number" min="1" max="120" value="' + Number(ar.jumlahBulan || 1) + '"' + disSet + '>' + (canEditSet && !ar.drawn ? '<button type="button" class="btn sm" data-act="ar-match-count" title="Samakan jumlah bulan dengan jumlah peserta">Samakan</button>' : '') + '</div></div>'
+    + '      <div class="fld"><label for="ar_mulai">Bulan Mulai</label><input id="ar_mulai" type="month" value="' + esc(ar.mulaiBulan || curMonthISO()) + '"' + disSet + '></div>'
+    + '    </div>'
+    + '    <div class="fld"><label>Peserta Arisan (' + validPeserta.length + ' terpilih dari ' + akt.length + ' anggota aktif)</label>'
+    + (akt.length
+        ? '<div class="chk-grid">' + akt.map(function(a){
+            var chk = ar.pesertaIds.indexOf(a.id) > -1;
+            return '<label class="chk-item"><input type="checkbox" class="ar-peserta-chk" value="' + a.id + '"' + (chk ? ' checked' : '') + disSet + '><span>' + esc(a.nama) + '</span></label>';
+          }).join('') + '</div>'
+        : '<p style="color:var(--mute);margin:4px 0">Belum ada anggota paguyuban aktif. Tambahkan di menu Manajemen &rarr; Anggota Aktif.</p>')
+    + '    </div>'
+    + '    <div class="err" id="arErr"></div>'
+    + (canEditSet && !ar.drawn ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="submit" class="btn pri">Simpan Pengaturan Arisan</button><button type="button" class="btn" data-act="ar-select-all">Pilih Semua Anggota Aktif</button></div>' : '')
+    + '  </form>'
+    + '</div>';
+
+  if(ar.drawn && ar.schedule.length){
+    var schedRows = ar.schedule.map(function(slot){
+      var paidN = (slot.paidByIds || []).length;
+      var totalP = validPeserta.length;
+      var disbBtn = can.editArisanPay()
+        ? '<button class="toggle-btn ' + (slot.disbursed ? 'paid' : '') + '" data-act="toggle-arisan-disburse" data-key="' + slot.slotIndex + '">' + (slot.disbursed ? '&#10003; Sudah Diserahkan' : 'Tandai Diserahkan') + '</button>'
+        : '<span class="tag-pill ' + (slot.disbursed ? 'ok' : 'warn') + '">' + (slot.disbursed ? 'Sudah Diserahkan' : 'Menunggu Jadwal') + '</span>';
+      return '<tr class="' + (slot.bulanKe === arisanViewMonth ? 'win-row' : '') + '">'
+        + '<td><b>Bulan ke-' + slot.bulanKe + '</b><br><small style="color:var(--mute)">' + esc(slot.periodeLabel) + '</small></td>'
+        + '<td><b>' + esc(slot.winnerName) + '</b></td>'
+        + '<td>' + rp(slot.nominalPot) + '</td>'
+        + '<td>' + paidN + ' / ' + totalP + ' lunas</td>'
+        + '<td>' + disbBtn + '</td>'
+        + '<td><button class="btn sm" data-act="ar-view-month" data-key="' + slot.bulanKe + '">Detail Setoran</button></td>'
+        + '</tr>';
+    }).join('');
+
+    h += '<div class="panel">'
+      + '  <div class="panel-head"><div><h2>Hasil 1x Pengocokan: Jadwal Seluruh Anggota</h2><p style="margin:0;color:var(--mute);font-size:14px">Dikocok oleh ' + esc(ar.drawnBy || 'Admin') + ' pada ' + esc(tgl(ar.drawnAt.slice(0,10))) + '.</p></div></div>'
+      + '  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Bulan</th><th>Pemenang</th><th>Nominal Diterima</th><th>Setoran Peserta</th><th>Penyerahan</th><th>Aksi</th></tr></thead><tbody>' + schedRows + '</tbody></table></div>'
+      + '</div>';
+
+    var curSlots = ar.schedule.filter(function(s){ return s.bulanKe === arisanViewMonth; });
+    if(!curSlots.length) curSlots = [ar.schedule[0]];
+    var activeSlot = curSlots[0];
+    if(activeSlot){
+      var monthOpts = [];
+      var maxB = Math.max.apply(null, ar.schedule.map(function(s){ return s.bulanKe; }));
+      for(var b = 1; b <= maxB; b++){
+        var fnd = ar.schedule.find(function(s){ return s.bulanKe === b; });
+        monthOpts.push('<option value="' + b + '"' + (b === activeSlot.bulanKe ? ' selected' : '') + '>Bulan ke-' + b + (fnd ? ' (' + fnd.periodeLabel + ')' : '') + '</option>');
+      }
+      var payCards = validPeserta.map(function(p){
+        var isPaid = (activeSlot.paidByIds || []).indexOf(p.id) > -1;
+        return '<div class="pay-card">'
+          + '  <b>' + esc(p.nama) + '</b>'
+          + '  <small style="color:var(--mute)">Setoran: ' + rp(ar.besaran) + '</small>'
+          + '  <div class="pay-actions">'
+          + '    <button class="toggle-btn ' + (isPaid ? 'paid' : '') + '" ' + (can.editArisanPay() ? '' : 'disabled') + ' data-act="toggle-arisan-pay" data-slot="' + activeSlot.slotIndex + '" data-pid="' + p.id + '">' + (isPaid ? '&#10003; Sudah Setor' : 'Belum Setor') + '</button>'
+          + '  </div>'
+          + '</div>';
+      }).join('');
+
+      h += '<div class="panel">'
+        + '  <div class="panel-head">'
+        + '    <div><h2>Catatan Setoran Arisan &mdash; Bulan ke-' + activeSlot.bulanKe + ' (' + esc(activeSlot.periodeLabel) + ')</h2><p style="margin:0;color:var(--mute);font-size:14px">Pemenang putaran ini: <b>' + esc(curSlots.map(function(s){return s.winnerName;}).join(', ')) + '</b></p></div>'
+        + '    <select id="arMonthSelect" style="border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;background:#fff;font-weight:700">' + monthOpts.join('') + '</select>'
+        + '  </div>'
+        + '  <div class="pay-grid">' + payCards + '</div>'
+        + '</div>';
+    }
+  } else {
+    h += '<div class="panel"><div class="empty"><h3>Belum Ada Hasil Pengocokan</h3><p>Pastikan besaran uang arisan, jumlah bulan, dan peserta sudah sesuai, lalu klik tombol <b>Kocok Arisan Sekarang</b>.</p></div></div>';
+  }
+
+  $('#sec-arisan').innerHTML = h;
+}
+
+function shuffleCrypto(arr){
+  var a = arr.slice();
+  for(var i = a.length - 1; i > 0; i--){
+    var j;
+    if(window.crypto && window.crypto.getRandomValues){
+      var buf = new Uint32Array(1);
+      window.crypto.getRandomValues(buf);
+      j = buf[0] % (i + 1);
+    } else {
+      j = Math.floor(Math.random() * (i + 1));
+    }
+    var tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+  }
+  return a;
+}
+
+function runArisanDrawModal(){
+  if(!can.drawArisan()) return;
+  var ar = APP.arisan;
+  if(ar.drawn) return;
+  var peserta = ar.pesertaIds.map(findAnggota).filter(Boolean);
+  var jmlBulan = Math.max(1, Number(ar.jumlahBulan) || peserta.length);
+  if(peserta.length < 2){
+    openDlg('<div class="dh"><div><h2>Peserta Kurang</h2></div><button class="x" data-close>&times;</button></div><div class="db"><p>Minimal harus ada 2 peserta aktif untuk mengocok arisan.</p></div><div class="df"><button class="btn pri" data-close>Tutup</button></div>');
+    return;
+  }
+
+  openDlg('<div class="dh"><div><h2>Mengocok Arisan Online...</h2><p>1 kali pengocokan untuk menentukan urutan seluruh anggota.</p></div></div><div class="db"><div class="draw-spinner"><p>Sistem sedang mengacak ' + peserta.length + ' peserta untuk ' + jmlBulan + ' bulan...</p><div class="draw-name" id="spinName">' + esc(peserta[0].nama) + '</div></div></div>');
+
+  var ticks = 0;
+  var timer = setInterval(function(){
+    var el = $('#spinName');
+    if(el) el.textContent = peserta[ticks % peserta.length].nama;
+    ticks++;
+    if(ticks > 16){
+      clearInterval(timer);
+      var shuffled = shuffleCrypto(peserta);
+      var pot = Number(ar.besaran || 0) * peserta.length;
+      var schedule = [];
+      var totalSlots = Math.max(jmlBulan, shuffled.length);
+      for(var idxS = 0; idxS < totalSlots; idxS++){
+        var p = shuffled[idxS % shuffled.length];
+        var bulanKe = idxS < jmlBulan ? (idxS + 1) : ((idxS % jmlBulan) + 1);
+        var periode = addMonths(ar.mulaiBulan || curMonthISO(), bulanKe - 1);
+        schedule.push({
+          slotIndex: idxS,
+          bulanKe: bulanKe,
+          periode: periode,
+          periodeLabel: monthLabel(periode),
+          winnerId: p.id,
+          winnerName: p.nama,
+          nominalPot: pot,
+          paidByIds: [],
+          disbursed: false,
+          disbursedAt: ''
+        });
+      }
+      schedule.sort(function(a,b){ return a.bulanKe - b.bulanKe || a.slotIndex - b.slotIndex; });
+      schedule.forEach(function(s, i){ s.slotIndex = i; });
+
+      ar.drawn = true;
+      ar.drawnAt = new Date().toISOString();
+      ar.drawnBy = currentUser.nama;
+      ar.schedule = schedule;
+      arisanViewMonth = 1;
+      saveApp(['arisan']);
+      closeDlg();
+      renderArisan();
+    }
+  }, 95);
+}
+
+/* ==================== LAPORAN MODULE ==================== */
+function renderLaporan(){
+  var periodsSet = {};
+  APP.iuranPayments.forEach(function(p){ if(p.periode) periodsSet[p.periode] = 1; });
+  (APP.arisan.schedule || []).forEach(function(s){ if(s.periode) periodsSet[s.periode] = 1; });
+  var periods = Object.keys(periodsSet).sort().reverse();
+
+  var fin = computeFinancials(reportPeriod);
+  var akt = activeAnggota();
+
+  var periodOpts = '<option value="all"' + (reportPeriod === 'all' ? ' selected' : '') + '>Semua Periode</option>'
+    + periods.map(function(pr){ return '<option value="' + esc(pr) + '"' + (reportPeriod === pr ? ' selected' : '') + '>' + esc(monthLabel(pr)) + '</option>'; }).join('');
+
+  var payRows = APP.iuranPayments
+    .filter(function(p){ return reportPeriod === 'all' || p.periode === reportPeriod; })
+    .map(function(p){
+      var ag = findAnggota(p.anggotaId);
+      return '<tr>'
+        + '<td>' + esc(monthLabel(p.periode)) + '</td>'
+        + '<td><b>' + esc(ag ? ag.nama : 'Anggota dihapus') + '</b></td>'
+        + '<td>' + (p.iuranPaid ? '<span class="tag-pill ok">' + rp(p.iuranNominal) + '</span>' : '<span class="tag-pill off">Belum</span>') + '</td>'
+        + '<td>' + (p.konsumsiPaid ? '<span class="tag-pill ok">' + rp(p.konsumsiNominal) + '</span>' : '<span class="tag-pill off">Belum</span>') + '</td>'
+        + '<td>' + esc(tgl(p.tglBayar) || '—') + '</td>'
+        + '</tr>';
+    }).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--mute)">Belum ada transaksi iuran pada periode ini.</td></tr>';
+
+  var arRows = (APP.arisan.schedule || [])
+    .filter(function(s){ return reportPeriod === 'all' || s.periode === reportPeriod; })
+    .map(function(s){
+      return '<tr>'
+        + '<td>Bulan ke-' + s.bulanKe + ' (' + esc(s.periodeLabel) + ')</td>'
+        + '<td><b>' + esc(s.winnerName) + '</b></td>'
+        + '<td>' + rp(s.nominalPot) + '</td>'
+        + '<td>' + (s.paidByIds || []).length + ' / ' + APP.arisan.pesertaIds.length + '</td>'
+        + '<td><span class="tag-pill ' + (s.disbursed ? 'ok' : 'warn') + '">' + (s.disbursed ? 'Diserahkan' : 'Belum') + '</span></td>'
+        + '</tr>';
+    }).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--mute)">Arisan belum dikocok / tidak ada jadwal pada periode ini.</td></tr>';
+
+  var h = ''
+    + '<div class="sec-head">'
+    + '  <div><h1>Laporan Paguyuban &amp; Silsilah</h1><p>' + esc(APP.settings.namaPaguyuban) + ' &middot; Dicetak oleh ' + esc(currentUser.nama) + '</p></div>'
+    + '  <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
+    + '    <select id="repPeriod" style="border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;background:#fff;font-weight:700">' + periodOpts + '</select>'
+    + '    <button class="btn sm" data-act="export-csv">Ekspor CSV</button>'
+    + '    <button class="btn sm" data-act="export-json">Ekspor JSON</button>'
+    + '    <button class="btn pri sm" data-act="print-report">&#128424; Cetak / PDF</button>'
+    + '  </div>'
+    + '</div>'
+    + '<div class="kpi-grid">'
+    + '  <div class="kpi-card"><small>Pemasukan Iuran Tetap</small><b>' + rp(fin.totalIuran) + '</b><span>Standar: ' + rp(APP.settings.iuranTetap) + ' / ' + esc(APP.settings.periodeLabel) + '</span></div>'
+    + '  <div class="kpi-card"><small>Dana Uang Konsumsi</small><b>' + rp(fin.totalKonsumsi) + '</b><span>Standar: ' + rp(APP.settings.uangKonsumsi) + ' / ' + esc(APP.settings.periodeLabel) + '</span></div>'
+    + '  <div class="kpi-card"><small>Total Kas Paguyuban</small><b>' + rp(fin.totalKasPaguyuban) + '</b><span>Gabungan Iuran + Konsumsi</span></div>'
+    + '  <div class="kpi-card"><small>Arisan Terkumpul</small><b>' + rp(fin.totalArisanTerkumpul) + '</b><span>Tersalurkan: ' + rp(fin.totalArisanDiserahkan) + ' (' + fin.bulanSelesai + ' putaran)</span></div>'
+    + '</div>'
+    + '<div class="panel">'
+    + '  <h2>1. Laporan Pembayaran Iuran Tetap &amp; Uang Konsumsi</h2>'
+    + '  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Periode</th><th>Nama Anggota</th><th>Iuran Tetap</th><th>Uang Konsumsi</th><th>Tanggal Catat</th></tr></thead><tbody>' + payRows + '</tbody></table></div>'
+    + '</div>'
+    + '<div class="panel">'
+    + '  <h2>2. Laporan Hasil Pengocokan &amp; Penyerahan Arisan</h2>'
+    + '  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Putaran / Bulan</th><th>Pemenang</th><th>Nilai Perolehan</th><th>Setoran Masuk</th><th>Status Penyerahan</th></tr></thead><tbody>' + arRows + '</tbody></table></div>'
+    + '</div>'
+    + '<div class="panel">'
+    + '  <h2>3. Ringkasan Keanggotaan, Aturan &amp; Silsilah</h2>'
+    + '  <div class="kpi-grid" style="margin-bottom:0">'
+    + '    <div class="kpi-card"><small>Anggota Paguyuban Aktif</small><b>' + akt.length + ' Orang</b><span>Dari ' + APP.anggota.length + ' terdaftar</span></div>'
+    + '    <div class="kpi-card"><small>Aturan Disepakati</small><b>' + APP.aturan.filter(function(r){return r.aktif;}).length + ' Pasal/Aturan</b><span>Aktif berlaku</span></div>'
+    + '    <div class="kpi-card"><small>Total Jiwa di Silsilah</small><b>' + S.people.length + ' Orang</b><span>' + S.marriages.length + ' ikatan pernikahan</span></div>'
+    + '    <div class="kpi-card"><small>Masih Hidup / Alm.</small><b>' + S.people.filter(function(p){return !p.wafat;}).length + ' / ' + S.people.filter(function(p){return !!p.wafat;}).length + '</b><span>Data keluarga besar</span></div>'
+    + '  </div>'
+    + '</div>';
+
+  $('#sec-laporan').innerHTML = h;
+}
+
+/* ==================== MODALS FOR MANAJEMEN ==================== */
+function modalAturan(id){
+  if(!can.editAturan()) return;
+  var r = id ? APP.aturan.find(function(x){ return x.id === id; }) : null;
+  var d = r || { pasal: 'Pasal ' + (APP.aturan.length + 1), judul: '', isi: '', tanggal: todayISO(), aktif: true };
+  openDlg(''
+    + '<div class="dh"><div><h2>' + (r ? 'Ubah Aturan' : 'Tambah Aturan Baru') + '</h2><p>Aturan yang disepakati bersama anggota paguyuban.</p></div><button class="x" data-close>&times;</button></div>'
+    + '<form id="aturanForm" class="db">'
+    + '  <div class="row2">'
+    + '    <div class="fld"><label for="at_pasal">Pasal / Kode</label><input id="at_pasal" value="' + esc(d.pasal) + '" placeholder="Pasal 1"></div>'
+    + '    <div class="fld"><label for="at_tgl">Tanggal Disepakati</label><input id="at_tgl" type="date" value="' + esc(d.tanggal) + '"></div>'
+    + '  </div>'
+    + '  <div class="fld"><label for="at_judul">Judul Aturan *</label><input id="at_judul" required value="' + esc(d.judul) + '"></div>'
+    + '  <div class="fld"><label for="at_isi">Isi / Ketentuan Aturan *</label><textarea id="at_isi" rows="4" required>' + esc(d.isi) + '</textarea></div>'
+    + '  <div class="fld chk"><input type="checkbox" id="at_aktif"' + (d.aktif ? ' checked' : '') + '><label for="at_aktif">Aturan aktif berlaku</label></div>'
+    + '  <div class="err" id="atErr"></div>'
+    + '</form>'
+    + '<div class="df"><button class="btn" data-close>Batal</button><button class="btn pri" data-act="save-aturan" data-key="' + (r ? r.id : '') + '">Simpan Aturan</button></div>'
+  );
+}
+
+function modalAnggota(id){
+  if(!can.editAnggota()) return;
+  var a = id ? findAnggota(id) : null;
+  var d = a || { nama: '', silsilahId: '', telepon: '', alamat: '', tglGabung: todayISO(), setujuIuran: true, aktif: true, ikutArisan: true };
+  var silOpts = '<option value="">— Tidak ditautkan —</option>' + S.people.slice().sort(function(x,y){ return x.nama.localeCompare(y.nama); }).map(function(p){
+    return '<option value="' + p.id + '"' + (p.id === d.silsilahId ? ' selected' : '') + '>' + esc(p.nama) + (p.alamat ? ' (' + esc(p.alamat) + ')' : '') + '</option>';
+  }).join('');
+
+  openDlg(''
+    + '<div class="dh"><div><h2>' + (a ? 'Ubah Anggota Paguyuban' : 'Tambah Anggota Paguyuban') + '</h2><p>Anggota aktif adalah anggota yang setuju membayar iuran rutin.</p></div><button class="x" data-close>&times;</button></div>'
+    + '<form id="anggotaForm" class="db">'
+    + '  <div class="fld"><label for="ag_sil">Tautkan dengan Data Silsilah (opsional)</label><select id="ag_sil">' + silOpts + '</select></div>'
+    + '  <div class="fld"><label for="ag_nama">Nama Anggota *</label><input id="ag_nama" required value="' + esc(d.nama) + '"></div>'
+    + '  <div class="row2">'
+    + '    <div class="fld"><label for="ag_telp">No. HP / WhatsApp</label><input id="ag_telp" value="' + esc(d.telepon) + '"></div>'
+    + '    <div class="fld"><label for="ag_tgl">Tanggal Bergabung</label><input id="ag_tgl" type="date" value="' + esc(d.tglGabung) + '"></div>'
+    + '  </div>'
+    + '  <div class="fld"><label for="ag_addr">Alamat / Kota</label><input id="ag_addr" value="' + esc(d.alamat) + '"></div>'
+    + '  <div class="fld chk"><input type="checkbox" id="ag_setuju"' + (d.setujuIuran ? ' checked' : '') + '><label for="ag_setuju">Telah setuju membayar iuran rutin &amp; uang konsumsi</label></div>'
+    + '  <div class="fld chk"><input type="checkbox" id="ag_aktif"' + (d.aktif ? ' checked' : '') + '><label for="ag_aktif">Status Keanggotaan Aktif</label></div>'
+    + '  <div class="fld chk"><input type="checkbox" id="ag_arisan"' + (d.ikutArisan ? ' checked' : '') + '><label for="ag_arisan">Ikut serta dalam Arisan Online</label></div>'
+    + '  <div class="err" id="agErr"></div>'
+    + '</form>'
+    + '<div class="df"><button class="btn" data-close>Batal</button><button class="btn pri" data-act="save-anggota" data-key="' + (a ? a.id : '') + '">Simpan Anggota</button></div>'
+  );
+  $('#ag_sil').addEventListener('change', function(){
+    var p = P(this.value);
+    if(p){
+      if(!$('#ag_nama').value.trim()) $('#ag_nama').value = p.nama;
+      if(!$('#ag_addr').value.trim() && p.alamat) $('#ag_addr').value = p.alamat;
+    }
+  });
+}
+
+function modalUser(id){
+  if(!can.editUsers()) return;
+  var u = id ? APP.users.find(function(x){ return x.id === id; }) : null;
+  var d = u || { username: '', nama: '', role: 'anggota', active: true };
+  openDlg(''
+    + '<div class="dh"><div><h2>' + (u ? 'Ubah Akun Pengguna' : 'Tambah Akun Baru') + '</h2><p>Hanya anggota paguyuban terdaftar yang dapat masuk aplikasi.</p></div><button class="x" data-close>&times;</button></div>'
+    + '<form id="userForm" class="db" autocomplete="off">'
+    + '  <div class="row2">'
+    + '    <div class="fld"><label for="us_user">Username *</label><input id="us_user" required value="' + esc(d.username) + '"' + (u && u.username === 'admin' ? ' readonly' : '') + '></div>'
+    + '    <div class="fld"><label for="us_role">Level Akses *</label><select id="us_role"' + (u && u.id === currentUser.id ? ' disabled' : '') + '><option value="admin"' + (d.role === 'admin' ? ' selected' : '') + '>Admin (Level Tertinggi)</option><option value="pengurus"' + (d.role === 'pengurus' ? ' selected' : '') + '>Pengurus</option><option value="anggota"' + (d.role === 'anggota' ? ' selected' : '') + '>Anggota</option></select></div>'
+    + '  </div>'
+    + '  <div class="fld"><label for="us_nama">Nama Lengkap *</label><input id="us_nama" required value="' + esc(d.nama) + '"></div>'
+    + '  <div class="fld"><label for="us_pw">' + (u ? 'Password Baru (kosongkan jika tidak diganti)' : 'Password *') + '</label><input id="us_pw" type="password" placeholder="Minimal 4 karakter"></div>'
+    + '  <div class="fld chk"><input type="checkbox" id="us_act"' + (d.active !== false ? ' checked' : '') + (u && u.id === currentUser.id ? ' disabled' : '') + '><label for="us_act">Akun aktif</label></div>'
+    + '  <div class="err" id="usErr"></div>'
+    + '</form>'
+    + '<div class="df"><button class="btn" data-close>Batal</button><button class="btn pri" data-act="save-user" data-key="' + (u ? u.id : '') + '">Simpan Akun</button></div>'
+  );
+}
+
+/* ---------- Export Helpers ---------- */
+function downloadFile(filename, content, mime){
+  var blob = new Blob([content], { type: mime });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+}
+function exportCSV(){
+  var lines = ['Jenis,Periode,Nama,Nominal_Iuran,Nominal_Konsumsi,Status_Arisan,Keterangan'];
+  APP.iuranPayments.forEach(function(p){
+    if(reportPeriod !== 'all' && p.periode !== reportPeriod) return;
+    var ag = findAnggota(p.anggotaId);
+    lines.push([
+      'Iuran', p.periode, '"' + ((ag ? ag.nama : '').replace(/"/g,'""')) + '"',
+      p.iuranPaid ? p.iuranNominal : 0, p.konsumsiPaid ? p.konsumsiNominal : 0, '', p.tglBayar || ''
+    ].join(','));
+  });
+  (APP.arisan.schedule || []).forEach(function(s){
+    if(reportPeriod !== 'all' && s.periode !== reportPeriod) return;
+    lines.push([
+      'Arisan_Bulan_' + s.bulanKe, s.periode, '"' + s.winnerName.replace(/"/g,'""') + '"',
+      0, 0, s.disbursed ? 'Diserahkan' : 'Menunggu', 'Perolehan_' + s.nominalPot
+    ].join(','));
+  });
+  downloadFile('laporan-paguyuban-' + todayISO() + '.csv', lines.join('\n'), 'text/csv;charset=utf-8');
+}
+
+/* ==================== GLOBAL EVENTS ==================== */
+$('#togglePw').addEventListener('click', function(){
+  var inp = $('#loginPass');
+  var show = inp.type === 'password';
+  inp.type = show ? 'text' : 'password';
+  this.textContent = show ? 'Tutup' : 'Lihat';
+});
+
+$('#loginForm').addEventListener('submit', function(e){
+  e.preventDefault();
+  var res = loginWith($('#loginUser').value, $('#loginPass').value);
+  if(!res.ok){
+    $('#loginErr').textContent = res.msg;
+    return;
+  }
+  $('#loginPass').value = '';
+  activePage = 'home';
+  showAuthOrApp();
+});
+
+document.addEventListener('submit', function(e){
+  if(e.target.id === 'loginForm') return;
+  e.preventDefault();
+  if(e.target.id === 'settingsForm'){
+    if(!can.editPengaturan()) return;
+    var iur = Number($('#st_iuran').value);
+    var kon = Number($('#st_konsumsi').value);
+    if(iur < 0 || kon < 0){ $('#stErr').textContent = 'Nominal tidak boleh negatif.'; return; }
+    APP.settings.namaPaguyuban = $('#st_nama').value.trim() || 'Paguyuban Keluarga Besar';
+    APP.settings.periodeLabel = $('#st_periode').value;
+    APP.settings.iuranTetap = iur;
+    APP.settings.uangKonsumsi = kon;
+    APP.settings.catatanPengaturan = $('#st_note').value.trim();
+    saveApp(['settings']);
+    refreshChrome();
+    renderManajemen();
+    $('#stErr').style.color = 'var(--ok)';
+    $('#stErr').textContent = 'Pengaturan berhasil disimpan.';
+  } else if(e.target.id === 'arisanSetForm'){
+    if(!can.editArisanSettings() || APP.arisan.drawn) return;
+    var bes = Number($('#ar_besaran').value);
+    var bln = parseInt($('#ar_bulan').value, 10);
+    var mul = $('#ar_mulai').value || curMonthISO();
+    var pIds = Array.prototype.slice.call($$('.ar-peserta-chk:checked')).map(function(c){ return c.value; });
+    if(bes < 0 || !bln || bln < 1){ $('#arErr').textContent = 'Besaran uang dan jumlah bulan harus valid.'; return; }
+    APP.arisan.besaran = bes;
+    APP.arisan.jumlahBulan = bln;
+    APP.arisan.mulaiBulan = mul;
+    APP.arisan.pesertaIds = pIds;
+    saveApp(['arisan']);
+    renderArisan();
+    $('#arErr').style.color = 'var(--ok)';
+    $('#arErr').textContent = 'Pengaturan arisan tersimpan.';
+  } else if(e.target.id === 'fbForm'){
+    if(!can.editPengaturan()) return;
+    try{
+      var cfg = parseFirebaseConfigInput($('#fb_cfg').value);
+      var col = ($('#fb_col').value || 'paguyuban_v2').trim();
+      var entry = { enabled: true, collection: col, config: cfg };
+      localStorage.setItem(FB_CFG_KEY, JSON.stringify(entry));
+      $('#fbErr').style.color = 'var(--acc)';
+      $('#fbErr').textContent = 'Menghubungkan ke Firebase...';
+      connectFirebase(entry).then(function(ok){
+        renderManajemen();
+        var el = $('#fbErr');
+        if(el){
+          el.style.color = ok ? 'var(--ok)' : 'var(--danger)';
+          el.textContent = ok ? 'Berhasil terhubung ke Cloud Firestore!' : 'Gagal terhubung. Periksa koneksi internet, firebaseConfig, atau Firestore Rules.';
+        }
+      });
+    }catch(err){
+      $('#fbErr').style.color = 'var(--danger)';
+      $('#fbErr').textContent = err.message || 'Format firebaseConfig tidak valid.';
+    }
+  }
+});
+
+document.addEventListener('change', function(e){
+  var t = e.target;
+  if(!t) return;
+  if(t.dataset && t.dataset.spst !== undefined){ tmpSp[+t.dataset.spst].status = t.value; }
+  if(t.id === 'manMonthPicker'){ manMonth = t.value || curMonthISO(); renderManajemen(); }
+  if(t.id === 'arMonthSelect'){ arisanViewMonth = parseInt(t.value, 10) || 1; renderArisan(); }
+  if(t.id === 'repPeriod'){ reportPeriod = t.value || 'all'; renderLaporan(); }
+});
+
+document.addEventListener('click', function(e){
+  var t = e.target.closest('button');
+  if(!t) return;
+  var D = t.dataset;
+
+  /* --- Paguyuban / Auth actions --- */
+  if(D.act){
+    var act = D.act;
+    if(act === 'fill-login'){
+      $('#loginUser').value = D.u || '';
+      $('#loginPass').value = D.p || '';
+      $('#loginErr').textContent = '';
+      return;
+    }
+    if(!currentUser) return;
+    if(act === 'logout') return logout();
+    if(act === 'nav') return navigate(D.page);
+    if(act === 'man-tab'){ manTab = D.tab; return renderManajemen(); }
+    if(act === 'modal-aturan') return modalAturan(D.key);
+    if(act === 'save-aturan'){
+      if(!can.editAturan()) return;
+      var jud = $('#at_judul').value.trim(), isi = $('#at_isi').value.trim();
+      if(!jud || !isi){ $('#atErr').textContent = 'Judul dan isi aturan wajib diisi.'; return; }
+      var item = D.key ? APP.aturan.find(function(x){ return x.id === D.key; }) : { id: uid('r') };
+      item.pasal = $('#at_pasal').value.trim();
+      item.tanggal = $('#at_tgl').value || todayISO();
+      item.judul = jud;
+      item.isi = isi;
+      item.aktif = $('#at_aktif').checked;
+      if(!D.key) APP.aturan.push(item);
+      saveApp(['aturan']); closeDlg(); renderManajemen(); return;
+    }
+    if(act === 'del-aturan'){
+      if(!can.editAturan()) return;
+      APP.aturan = APP.aturan.filter(function(x){ return x.id !== D.key; });
+      saveApp(['aturan']); renderManajemen(); return;
+    }
+    if(act === 'modal-anggota') return modalAnggota(D.key);
+    if(act === 'save-anggota'){
+      if(!can.editAnggota()) return;
+      var nm = $('#ag_nama').value.trim();
+      if(!nm){ $('#agErr').textContent = 'Nama anggota wajib diisi.'; return; }
+      var ag = D.key ? findAnggota(D.key) : { id: uid('ag') };
+      ag.silsilahId = $('#ag_sil').value;
+      ag.nama = nm;
+      ag.telepon = $('#ag_telp').value.trim();
+      ag.alamat = $('#ag_addr').value.trim();
+      ag.tglGabung = $('#ag_tgl').value || todayISO();
+      ag.setujuIuran = $('#ag_setuju').checked;
+      ag.aktif = $('#ag_aktif').checked;
+      ag.ikutArisan = $('#ag_arisan').checked;
+      if(!D.key){
+        APP.anggota.push(ag);
+      }
+      if(!APP.arisan.drawn){
+        var pIdxA = APP.arisan.pesertaIds.indexOf(ag.id);
+        if(ag.aktif && ag.setujuIuran && ag.ikutArisan){
+          if(pIdxA < 0) APP.arisan.pesertaIds.push(ag.id);
+        } else if(pIdxA > -1){
+          APP.arisan.pesertaIds.splice(pIdxA, 1);
+        }
+      }
+      saveApp(['anggota', 'arisan']); closeDlg(); renderManajemen(); return;
+    }
+    if(act === 'del-anggota'){
+      if(!can.editAnggota()) return;
+      APP.anggota = APP.anggota.filter(function(x){ return x.id !== D.key; });
+      if(!APP.arisan.drawn){
+        APP.arisan.pesertaIds = APP.arisan.pesertaIds.filter(function(id){ return id !== D.key; });
+      }
+      saveApp(['anggota', 'arisan']); renderManajemen(); return;
+    }
+    if(act === 'toggle-iuran'){
+      if(!can.editIuran()) return;
+      var pay = findPayment(D.key, manMonth);
+      if(!pay){
+        pay = { id: uid('pay'), anggotaId: D.key, periode: manMonth, iuranPaid: false, iuranNominal: 0, konsumsiPaid: false, konsumsiNominal: 0, tglBayar: todayISO(), catatan: '' };
+        APP.iuranPayments.push(pay);
+      }
+      if(D.kind === 'iuran'){
+        pay.iuranPaid = !pay.iuranPaid;
+        pay.iuranNominal = pay.iuranPaid ? Number(APP.settings.iuranTetap || 0) : 0;
+      } else {
+        pay.konsumsiPaid = !pay.konsumsiPaid;
+        pay.konsumsiNominal = pay.konsumsiPaid ? Number(APP.settings.uangKonsumsi || 0) : 0;
+      }
+      pay.tglBayar = todayISO();
+      saveApp(['iuranPayments']); renderManajemen(); return;
+    }
+    if(act === 'modal-user') return modalUser(D.key);
+    if(act === 'save-user'){
+      if(!can.editUsers()) return;
+      var uname = $('#us_user').value.trim();
+      var unama = $('#us_nama').value.trim();
+      var upw = $('#us_pw').value;
+      if(!uname || !unama){ $('#usErr').textContent = 'Username dan nama wajib diisi.'; return; }
+      var dup = APP.users.find(function(x){ return x.username.toLowerCase() === uname.toLowerCase() && x.id !== D.key; });
+      if(dup){ $('#usErr').textContent = 'Username sudah dipakai.'; return; }
+      if(!D.key && upw.length < 4){ $('#usErr').textContent = 'Password minimal 4 karakter.'; return; }
+      var uo = D.key ? APP.users.find(function(x){ return x.id === D.key; }) : { id: uid('u') };
+      uo.username = uname;
+      uo.nama = unama;
+      uo.role = $('#us_role').value;
+      uo.active = $('#us_act').checked;
+      if(upw){
+        if(upw.length < 4){ $('#usErr').textContent = 'Password minimal 4 karakter.'; return; }
+        uo.passHash = sha256(upw);
+      }
+      if(!D.key) APP.users.push(uo);
+      saveApp(['users']); closeDlg(); renderManajemen(); return;
+    }
+    if(act === 'del-user'){
+      if(!can.editUsers() || D.key === currentUser.id) return;
+      APP.users = APP.users.filter(function(x){ return x.id !== D.key; });
+      saveApp(['users']); renderManajemen(); return;
+    }
+    if(act === 'ar-match-count'){
+      var nChk = $$('.ar-peserta-chk:checked').length;
+      if(nChk > 0) $('#ar_bulan').value = nChk;
+      return;
+    }
+    if(act === 'ar-select-all'){
+      $$('.ar-peserta-chk').forEach(function(c){ c.checked = true; });
+      return;
+    }
+    if(act === 'kocok-arisan') return runArisanDrawModal();
+    if(act === 'reset-arisan'){
+      if(!can.resetArisan()) return;
+      openDlg('<div class="dh"><div><h2>Reset Pengocokan Arisan?</h2><p>Hanya Admin yang dapat mereset hasil pengocokan.</p></div><button class="x" data-close>&times;</button></div><div class="db"><p>Hasil jadwal pemenang dan catatan setoran arisan saat ini akan dihapus agar dapat dilakukan pengocokan ulang.</p></div><div class="df"><button class="btn" data-close>Batal</button><button class="btn danger" data-act="reset-arisan-ok">Ya, Reset Arisan</button></div>');
+      return;
+    }
+    if(act === 'reset-arisan-ok'){
+      if(!can.resetArisan()) return;
+      APP.arisan.drawn = false;
+      APP.arisan.drawnAt = '';
+      APP.arisan.drawnBy = '';
+      APP.arisan.schedule = [];
+      saveApp(['arisan']); closeDlg(); renderArisan(); return;
+    }
+    if(act === 'ar-view-month'){
+      arisanViewMonth = parseInt(D.key, 10) || 1;
+      renderArisan(); return;
+    }
+    if(act === 'toggle-arisan-pay'){
+      if(!can.editArisanPay()) return;
+      var slot = APP.arisan.schedule[parseInt(D.slot, 10)];
+      if(!slot) return;
+      var curPaid = slot.paidByIds || [];
+      var addPay = curPaid.indexOf(D.pid) < 0;
+      APP.arisan.schedule.forEach(function(s){
+        if(s.bulanKe === slot.bulanKe){
+          s.paidByIds = s.paidByIds || [];
+          var ix = s.paidByIds.indexOf(D.pid);
+          if(addPay && ix < 0) s.paidByIds.push(D.pid);
+          if(!addPay && ix > -1) s.paidByIds.splice(ix, 1);
+        }
+      });
+      saveApp(['arisan']); renderArisan(); return;
+    }
+    if(act === 'toggle-arisan-disburse'){
+      if(!can.editArisanPay()) return;
+      var sl2 = APP.arisan.schedule[parseInt(D.key, 10)];
+      if(!sl2) return;
+      sl2.disbursed = !sl2.disbursed;
+      sl2.disbursedAt = sl2.disbursed ? todayISO() : '';
+      saveApp(['arisan']); renderArisan(); return;
+    }
+    if(act === 'fb-push'){
+      if(!can.editPengaturan()) return;
+      pushAllToFirebase().then(function(){
+        var el = $('#fbErr'); if(el){ el.style.color = 'var(--ok)'; el.textContent = 'Seluruh data lokal berhasil diunggah ke Firestore.'; }
+      }).catch(function(err){
+        var el = $('#fbErr'); if(el){ el.style.color = 'var(--danger)'; el.textContent = err.message; }
+      });
+      return;
+    }
+    if(act === 'fb-pull'){
+      if(!can.editPengaturan()) return;
+      pullAllFromFirebase().then(function(){
+        renderManajemen();
+        var el = $('#fbErr'); if(el){ el.style.color = 'var(--ok)'; el.textContent = 'Data terbaru berhasil dimuat dari Firestore.'; }
+      }).catch(function(err){
+        var el = $('#fbErr'); if(el){ el.style.color = 'var(--danger)'; el.textContent = err.message; }
+      });
+      return;
+    }
+    if(act === 'fb-disconnect'){
+      if(!can.editPengaturan()) return;
+      try{ localStorage.removeItem(FB_CFG_KEY); }catch(ex){}
+      clearFbUnsubs();
+      FB.enabled = false; FB.db = null; FB.status = 'local'; FB.msg = 'Mode Lokal';
+      updateSyncPills();
+      renderManajemen();
+      return;
+    }
+    if(act === 'print-report'){ window.print(); return; }
+    if(act === 'export-csv'){ exportCSV(); return; }
+    if(act === 'export-json'){ downloadFile('backup-paguyuban-' + todayISO() + '.json', JSON.stringify(APP, null, 2), 'application/json'); return; }
+  }
+
+  /* --- Silsilah actions (Original) --- */
+  if(D.close!==undefined)return closeDlg();
+  if(!currentUser) return;
+  if(D.jump!==undefined)return jump(D.jump);
+  if(D.spadd){var v=$('#f_spadd').value;if(v){tmpSp.push({id:v,status:''});$('#spBox').innerHTML=spBox()}return}
+  if(D.sprm!==undefined){tmpSp.splice(+D.sprm,1);$('#spBox').innerHTML=spBox();return}
+  if(D.tg){var i=D.tg;collapsed.has(i)?collapsed.delete(i):collapsed.add(i);return renderSilsilah()}
+  if(D.id){return detail(D.id)}
+  if(D.edit)return formSilsilah({id:D.edit});
+  if(D.addchild){var p=P(D.addchild),ss=sps(p);var o=ss.length===1?ss[0]:null;var nextAk=S.people.filter(function(c){return c.ayahId===p.id||c.ibuId===p.id}).length+1;return formSilsilah({gender:'L',ayahId:p.gender==='L'?p.id:(o&&o.gender==='L'?o.id:''),ibuId:p.gender==='P'?p.id:(o&&o.gender==='P'?o.id:''),anakKe:nextAk})}
+  if(D.addspouse){var p2=P(D.addspouse);return formSilsilah({spouseId:p2.id,gender:p2.gender==='L'?'P':'L'})}
+  if(D.del)return delSilsilah(D.del);
+  if(D.delok)return doDelSilsilah(D.delok);
+  if(D.saveid!==undefined)return saveFormSilsilah(D.saveid);
+  if(D.new!==undefined)return formSilsilah({});
+  if(D.f){flt=D.f;return renderSilsilah()}
+  if(D.z){zoom=D.z==='0'?1:Math.min(1.6,Math.max(.4,+(zoom+(D.z==='+'?.1:-.1)).toFixed(2)));return renderSilsilah()}
+  if(D.all){if(D.all==='close'){S.people.forEach(function(p){if(kidsOf(p).length){collapsed.add(p.id);sps(p).forEach(function(x){collapsed.add(p.id+':'+x.id)})}})}else collapsed.clear();return renderSilsilah()}
+  var id=t.id;
+  if(id==='addBtn')return formSilsilah({});
+  if(id==='dataBtn')return dataDlg();
+  if(id==='vTree'){view='tree';return renderSilsilah()}
+  if(id==='vList'){view='list';return renderSilsilah()}
+  if(id==='hideNote'){S.sample=false;saveSilsilah();return renderSilsilah()}
+  if(id==='clearSample'){S.people=[];S.marriages=[];S.sample=false;S.nama='Keluarga Besar';saveSilsilah();return renderSilsilah()}
+  if(id==='copyJ'){var ta=$('#jsonBox');ta.select();try{navigator.clipboard.writeText(ta.value).then(function(){$('#jerr').style.color='var(--acc)';$('#jerr').textContent='Tersalin.'},function(){$('#jerr').textContent='Gagal menyalin; teks sudah terblok, salin manual.'})}catch(x){$('#jerr').textContent='Gagal menyalin; teks sudah terblok, salin manual.'}return}
+  if(id==='impJ'){try{var o=JSON.parse($('#jsonBox').value);if(!o||!Array.isArray(o.people))throw 0;var ppl=o.people.map(function(p){if(!p.id||!p.nama)throw 0;return Object.assign({pekerjaan:'',alamat:'',catatan:'',lahir:'',wafat:'',anakKe:''},p,{id:String(p.id),nama:String(p.nama),gender:p.gender==='P'?'P':'L',anakKe:p.anakKe?(parseInt(p.anakKe,10)||''):''})});var ms=Array.isArray(o.marriages)?o.marriages.filter(function(m){return m&&m.a&&m.b}).map(function(m){return {id:String(m.id||uid('m')),a:String(m.a),b:String(m.b),status:m.status==='cerai'?'cerai':''}}):undefined;S=migrateSilsilah({nama:o.nama||'Keluarga Besar',sample:false,people:ppl,marriages:ms});APP.silsilah=S;saveSilsilah();renderSilsilah();closeDlg()}catch(x){$('#jerr').style.color='#b3261e';$('#jerr').textContent='Format tidak valid. Pastikan teks berasal dari tombol Salin.'}return}
+  if(id==='wipe'){if(!can.wipeSilsilah())return;if(t.dataset.sure){S.people=[];S.marriages=[];S.sample=false;saveSilsilah();renderSilsilah();closeDlg()}else{t.dataset.sure=1;t.textContent='Yakin? Klik lagi'}return}
+});
+
+$('#famName').addEventListener('input',function(){ S.nama=this.value; saveSilsilah(); });
+$('#q').addEventListener('input',function(){
+  q=this.value.trim().toLowerCase(); renderSilsilah();
+  if(q&&view==='tree'){var h=document.querySelector('.card.hit');if(h)h.scrollIntoView({block:'center',inline:'center',behavior:'smooth'})}
+});
+
+/* ---------- Boot ---------- */
+restoreSession();
+showAuthOrApp();
+var fbEntry = loadFbConfig();
+if(fbEntry){ connectFirebase(fbEntry); }
+})();
+</script>
+</body>
+</html>
