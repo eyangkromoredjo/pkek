@@ -1494,6 +1494,11 @@ function renderSilsilah(){
 var dlg=$('#dlg'),body=$('#dlgBody');
 function openDlg(html){body.innerHTML=html;if(!dlg.open)dlg.showModal()}
 function closeDlg(){if(dlg.open)dlg.close()}
+function showArisanDivisionError(message){
+  openDlg('<div class="dh"><div><h2>Pembagian Tidak Bisa</h2><p>Nominal arisan tidak dapat dibagi rata tanpa pecahan rupiah.</p></div><button class="x" data-close aria-label="Tutup">&times;</button></div>'
+    + '<div class="db"><div class="info-banner warn">' + esc(message) + '</div></div>'
+    + '<div class="df"><button class="btn pri" data-close>Tutup</button></div>');
+}
 dlg.addEventListener('click',function(e){if(e.target===dlg&&!(currentUser&&currentUser.passwordChangeRequired))closeDlg()});
 dlg.addEventListener('cancel',function(e){if(currentUser&&currentUser.passwordChangeRequired)e.preventDefault()});
 
@@ -1935,7 +1940,24 @@ function renderArisan(){
       || String(a.id || '').localeCompare(String(b.id || ''));
   });
   var validPeserta = ar.pesertaIds.map(findAnggota).filter(function(a){ return a && anggotaArisan.indexOf(a) > -1; });
+  var totalDiterimaByPeserta = {};
+  (ar.schedule || []).forEach(function(slot){
+    var winner = validPeserta.find(function(a){ return a.id === slot.winnerId; })
+      || validPeserta.find(function(a){ return String(a.nama || '').trim().toLocaleLowerCase('id') === String(slot.winnerName || '').trim().toLocaleLowerCase('id'); });
+    if(winner) totalDiterimaByPeserta[winner.id] = (totalDiterimaByPeserta[winner.id] || 0) + Number(slot.nominalPot || 0);
+  });
   var pot = Number(ar.besaran || 0) * validPeserta.length;
+  var bulanArisan = Math.max(1, Number(ar.jumlahBulan) || 1);
+  var penerimaDasar = validPeserta.length ? Math.floor(validPeserta.length / bulanArisan) : 0;
+  var sisaPenerima = validPeserta.length % bulanArisan;
+  var penerimaMaksPerBulan = penerimaDasar + (sisaPenerima ? 1 : 0);
+  var penerimaMerata = validPeserta.length > 0 && validPeserta.length >= bulanArisan && sisaPenerima === 0;
+  var pembagianHabis = penerimaMerata && pot % penerimaDasar === 0;
+  var nominalPerPenerimaMin = pembagianHabis ? pot / penerimaMaksPerBulan : 0;
+  var nominalPerPenerimaMax = pembagianHabis ? pot / penerimaDasar : 0;
+  var nominalPerPenerimaLabel = nominalPerPenerimaMin === nominalPerPenerimaMax
+    ? rp(nominalPerPenerimaMin)
+    : rp(nominalPerPenerimaMin) + '–' + rp(nominalPerPenerimaMax);
   var canEditSet = can.editArisanSettings();
   var disSet = (canEditSet && !ar.drawn) ? '' : ' disabled';
 
@@ -1948,6 +1970,10 @@ function renderArisan(){
   if(!ar.drawn){
     if(!validPeserta.length){
       drawBtnHtml = '<span class="tag-pill warn">Peserta belum dipilih; nominal pot saat ini Rp 0.</span>';
+    } else if(!penerimaMerata){
+      drawBtnHtml = '<span class="tag-pill warn">Jumlah peserta harus habis dibagi durasi agar jumlah penerima setiap bulan sama.</span>';
+    } else if(!pembagianHabis){
+      drawBtnHtml = '<span class="tag-pill warn">Pot bulanan tidak habis dibagi rata ke jumlah penerima. Sesuaikan nominal atau peserta.</span>';
     } else if(can.drawArisan()){
       drawBtnHtml = '<span class="tag-pill">Pilih penerima di formulir penetapan manual di bawah.</span>';
     } else {
@@ -1963,7 +1989,7 @@ function renderArisan(){
   h += '<div class="draw-hero">'
     + '  <div>'
     + '    <h2 style="margin:0 0 4px">Status: ' + (ar.drawn ? 'Jadwal Penerima Telah Ditentukan' : 'Menunggu Penetapan Penerima') + '</h2>'
-    + '    <p style="margin:0;font-size:14px;color:#78350f">Peserta: <b>' + validPeserta.length + ' anggota</b> &middot; Besaran: <b>' + rp(ar.besaran) + '</b>/bulan &middot; Durasi: <b>' + ar.jumlahBulan + ' bulan</b> &middot; Total Perolehan: <b>' + rp(pot) + '</b></p>'
+    + '    <p style="margin:0;font-size:14px;color:#78350f">Peserta: <b>' + validPeserta.length + ' anggota</b> &middot; Iuran: <b>' + rp(ar.besaran) + '</b>/orang/bulan &middot; Durasi: <b>' + ar.jumlahBulan + ' bulan</b> &middot; Pot tiap bulan: <b>' + rp(pot) + '</b> &middot; Penerima/bulan: <b>' + (penerimaMerata ? penerimaDasar + ' orang tetap' : 'belum merata') + '</b> &middot; Nominal/orang: <b>' + (pembagianHabis ? nominalPerPenerimaLabel : 'belum habis dibagi') + '</b></p>'
     + '  </div>'
     + drawBtnHtml
     + '</div>';
@@ -1992,10 +2018,8 @@ function renderArisan(){
     + '</div>';
 
   if(!ar.drawn){
-    var winnerDisabled = can.drawArisan() ? '' : ' disabled';
+    var winnerDisabled = can.drawArisan() && pembagianHabis ? '' : ' disabled';
     var monthCountForWinners = Math.max(1, Number(ar.jumlahBulan) || 1);
-    var recipientBase = validPeserta.length ? Math.max(1, Math.floor(validPeserta.length / monthCountForWinners)) : 0;
-    var recipientRemainder = validPeserta.length > monthCountForWinners ? validPeserta.length % monthCountForWinners : 0;
     var recipientListId = 'arisanRecipientNames';
     var recipientOptions = validPeserta.slice().sort(function(a,b){
       return String(a.nama||'').localeCompare(String(b.nama||''),'id',{sensitivity:'base'});
@@ -2003,7 +2027,7 @@ function renderArisan(){
     var winnerFields = '';
     for(var winMonth = 1; winMonth <= monthCountForWinners; winMonth++){
       var winPeriod = addMonths(ar.mulaiBulan || curMonthISO(), winMonth - 1);
-      var recipientCount = recipientBase + (winMonth <= recipientRemainder ? 1 : 0);
+      var recipientCount = penerimaDasar + (winMonth <= sisaPenerima ? 1 : 0);
       winnerFields += '<div class="fld"><label>Bulan ke-' + winMonth + ' (' + esc(monthLabel(winPeriod)) + ') &mdash; ' + recipientCount + ' penerima</label>';
       for(var recipientIndex = 1; recipientIndex <= recipientCount; recipientIndex++){
         winnerFields += '<input id="ar_winner_' + winMonth + '_' + recipientIndex + '" class="ar-winner-input" type="text" list="' + recipientListId + '" maxlength="100" placeholder="Ketik nama, lalu pilih dari saran" aria-label="Penerima ' + recipientIndex + ' bulan ke-' + winMonth + '" required' + winnerDisabled + '>';
@@ -2013,10 +2037,10 @@ function renderArisan(){
     h += '<div class="panel">'
       + '  <div class="panel-head"><div><h2>Input Penerima Manual</h2><p style="margin:0;color:var(--mute);font-size:14px">Jumlah nama per bulan dihitung dari jumlah peserta dibagi jumlah bulan. Jika peserta lebih banyak, nama penerima dibagi merata; setiap penerima mendapat bagian pot bulan itu.</p></div>'
       + (!can.drawArisan() ? '<span class="tag-pill warn">Hanya Admin / Pengurus yang dapat menetapkan penerima</span>' : '') + '</div>'
-      + (validPeserta.length
+      + (validPeserta.length && pembagianHabis
         ? '<form id="arisanWinnerForm"><datalist id="' + recipientListId + '">' + recipientOptions + '</datalist><div class="row2">' + winnerFields + '</div><div class="err" id="arWinnerErr"></div>'
           + (can.drawArisan() ? '<button type="submit" class="btn pri">Simpan Jadwal Penerima</button>' : '') + '</form>'
-        : '<p style="color:var(--mute)">Pilih dan simpan peserta arisan terlebih dahulu. Jumlah penerima per bulan akan dihitung setelah itu.</p>')
+        : '<p style="color:var(--mute)">' + (validPeserta.length ? (penerimaMerata ? 'Pot bulanan harus habis dibagi jumlah penerima tanpa pecahan rupiah. Sesuaikan nominal atau peserta.' : 'Jumlah peserta harus habis dibagi durasi arisan agar jumlah penerima setiap bulan sama rata.') : 'Pilih dan simpan peserta arisan terlebih dahulu. Jumlah penerima per bulan akan dihitung setelah itu.') + '</p>')
       + '</div>';
   }
 
@@ -2057,6 +2081,7 @@ function renderArisan(){
         return '<div class="pay-card">'
           + '  <b>' + esc(p.nama) + '</b>'
           + '  <small style="color:var(--mute)">Setoran: ' + rp(ar.besaran) + '</small>'
+          + '  <small style="display:block;color:var(--acc);font-weight:800">Total diterima: ' + rp(totalDiterimaByPeserta[p.id] || 0) + '</small>'
           + '  <div class="pay-actions">'
           + '    <button class="toggle-btn ' + (isPaid ? 'paid' : '') + '" ' + (can.editArisanPay() ? '' : 'disabled') + ' data-act="toggle-arisan-pay" data-slot="' + activeSlot.slotIndex + '" data-pid="' + p.id + '">' + (isPaid ? '&#10003; Sudah Setor' : 'Belum Setor') + '</button>'
           + '  </div>'
@@ -2641,12 +2666,15 @@ document.addEventListener('submit', function(e){
       $('#arWinnerErr').textContent = 'Pilih peserta arisan terlebih dahulu agar pembagian penerima dapat dihitung.';
       return;
     }
-    var recipientBase = Math.max(1, Math.floor(participants.length / monthCount));
-    var recipientRemainder = participants.length > monthCount ? participants.length % monthCount : 0;
+    if(participants.length < monthCount || participants.length % monthCount !== 0){
+      showArisanDivisionError('Jumlah peserta (' + participants.length + ') harus habis dibagi durasi (' + monthCount + ' bulan) agar jumlah penerima setiap bulan sama rata. Jadwal tidak dapat dibuat.');
+      return;
+    }
+    var recipientBase = participants.length / monthCount;
     var schedule = [];
     var recipientsSeen = {};
     for(var monthIndex = 1; monthIndex <= monthCount; monthIndex++){
-      var recipientCount = recipientBase + (monthIndex <= recipientRemainder ? 1 : 0);
+      var recipientCount = recipientBase;
       var winnerNames = [];
       for(var recipientIndex = 1; recipientIndex <= recipientCount; recipientIndex++){
         var recipientInput = $('#ar_winner_' + monthIndex + '_' + recipientIndex);
@@ -2666,7 +2694,12 @@ document.addEventListener('submit', function(e){
         winnerNames.push(recipientName);
       }
       var period = addMonths(APP.arisan.mulaiBulan || curMonthISO(), monthIndex - 1);
-      var monthlyPot = Number(APP.arisan.besaran || 0) * participants.length;
+      var totalPot = Number(APP.arisan.besaran || 0) * participants.length;
+      if(totalPot % recipientCount !== 0){
+        showArisanDivisionError('Pot bulanan ' + rp(totalPot) + ' tidak habis dibagi ' + recipientCount + ' penerima pada bulan ke-' + monthIndex + '. Jadwal tidak dapat dibuat.');
+        return;
+      }
+      var monthlyPot = totalPot;
       var shareBase = Math.floor(monthlyPot / recipientCount);
       var shareRemainder = Math.round(monthlyPot - shareBase * recipientCount);
       winnerNames.forEach(function(winnerName, winnerIndex){
@@ -2699,6 +2732,22 @@ document.addEventListener('submit', function(e){
     var mul = $('#ar_mulai').value || curMonthISO();
     var pIds = Array.prototype.slice.call($$('.ar-peserta-chk:checked')).map(function(c){ return c.value; });
     if(!Number.isSafeInteger(bes) || bes < 0 || !bln || bln < 1){ $('#arErr').textContent = 'Besaran uang harus berupa angka valid dan jumlah bulan minimal 1.'; return; }
+    var totalPotArisan = bes * pIds.length;
+    if(pIds.length){
+      if(!Number.isSafeInteger(totalPotArisan)){
+        $('#arErr').textContent = 'Total pot arisan melebihi batas nominal yang dapat dihitung.';
+        return;
+      }
+      if(pIds.length < bln || pIds.length % bln !== 0){
+        showArisanDivisionError('Jumlah peserta (' + pIds.length + ') harus habis dibagi durasi (' + bln + ' bulan) agar jumlah penerima tiap bulan sama rata. Pengaturan tidak disimpan.');
+        return;
+      }
+      var penerimaPerBulanSet = pIds.length / bln;
+      if(totalPotArisan % penerimaPerBulanSet !== 0){
+        showArisanDivisionError('Pot bulanan ' + rp(totalPotArisan) + ' tidak habis dibagi ' + penerimaPerBulanSet + ' penerima per bulan. Pengaturan tidak disimpan.');
+        return;
+      }
+    }
     APP.arisan.besaran = bes;
     APP.arisan.jumlahBulan = bln;
     APP.arisan.mulaiBulan = mul;
