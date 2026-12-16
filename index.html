@@ -3806,6 +3806,9 @@ document.addEventListener('click', function(e){
       peserta.forEach(function(p){
         (paidIds[p.id] ? paidNames : unpaidNames).push(arisanParticipantLabel(p));
       });
+      var byName = function(a, b){ return String(a).localeCompare(String(b), 'id', { sensitivity: 'base' }); };
+      paidNames.sort(byName);
+      unpaidNames.sort(byName);
       var waLines = [
         '💰 *' + (APP.settings.namaPaguyuban || 'Paguyuban') + '*',
         '*Arisan Bulan ke-' + waSlot.bulanKe + ' (' + (waSlot.periodeLabel || '') + ')*',
