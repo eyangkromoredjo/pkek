@@ -156,7 +156,9 @@ table.tbl.arisan-roster-table td.arisan-roster-name{font-size:16px;line-height:1
 .arisan-collapse>summary h2{margin:0 0 4px;font:700 19px/1.25 Poppins,sans-serif}
 .arisan-collapse>summary p{margin:0;color:var(--mute);font-size:14px}
 .arisan-collapse-body{padding:0 18px 18px}
-.arisan-actions-row>td{padding-top:2px;padding-bottom:8px;background:var(--bg2)}
+.arisan-actions-row>td{padding-top:2px;padding-bottom:8px;background:#fff}
+tr.arisan-actions-row.win-row>td{background:#fefce8}
+.arisan-actions-row.win-row .btn:not(.pri):not(.danger),.arisan-actions-row.win-row label.btn{background:#fef9c3;border-color:#fde047}
 .arisan-row-actions{display:flex;flex-wrap:wrap;gap:4px}
 .arisan-row-actions .btn,.arisan-row-actions label.btn{flex:0 0 auto;font-size:12px;padding:5px 10px;min-height:32px;white-space:nowrap;line-height:1.25}
 .arisan-row-actions label.btn{display:inline-flex;align-items:center;justify-content:center}
@@ -1547,6 +1549,7 @@ function renderHome(){
     + '    <div class="kpi-card"><small>Saldo Kas</small><b>' + rp(fin.saldoKas) + '</b><span>Total saldo kas paguyuban</span></div>'
     + '    <div class="kpi-card"><small>Saldo Dana Sosial</small><b>' + rp(fin.saldoDansos) + '</b><span>Total saldo dana sosial</span></div>'
     + '    <div class="kpi-card"><small>Uang Konsumsi</small><b>' + rp(konsumsiNominal) + '</b><span>' + rp(APP.settings.nominalKonsumsiPerKeluarga) + ' &times; ' + akt.length + ' anggota aktif (sesuai kesepakatan)</span></div>'
+    + '    <div class="kpi-card"><small>Pengeluaran Konsumsi</small><b>' + rp(fin.totalPengeluaranKonsumsi) + '</b><span>Tercatat sebagai pengeluaran kas</span></div>'
     + '  </div>'
     + '</div>';
   $('#sec-home').innerHTML = h;
@@ -2095,7 +2098,6 @@ function renderManajemen(){
     banner = '<div class="info-banner ok"><span><b>Akses Pengurus:</b> Anda dapat mengelola <b>Anggota Aktif</b>. Pencatatan pembayaran iuran dan transaksi kas/dana sosial hanya dapat dilakukan Bendahara/Admin.</span></div>';
   } else if(currentUser.role === 'bendahara'){
     banner = '<div class="info-banner ok"><span><b>Akses Bendahara:</b> Anda dapat mencatat pembayaran iuran di menu <b>Anggota Aktif &amp; Iuran</b> serta transaksi kas/dana sosial di menu <b>Laporan</b>. Pengaturan nominal, akun, dan Firebase tetap dikelola Admin.</span></div>';
-    + '    <div class="kpi-card"><small>Pengeluaran Konsumsi</small><b>' + rp(fin.totalPengeluaranKonsumsi) + '</b><span>Tercatat sebagai pengeluaran kas</span></div>'
   }
 
   var h = ''
@@ -2533,7 +2535,8 @@ function renderArisan(){
           + (slot.transferProof ? '<button class="btn sm danger" data-act="ar-proof-del" data-key="' + slot.slotIndex + '">Hapus</button>' : '') : '')
         + (can.drawArisan() ? '<button class="btn sm" data-act="ar-swap" data-key="' + slot.slotIndex + '"' + (slot.disbursed ? ' disabled title="Sudah diterima, tidak dapat ditukar"' : '') + '>Tukar</button>' : '')
         + '</div>';
-      return '<tr class="' + (slot.bulanKe === arisanViewMonth ? 'win-row' : '') + '">'
+      var isWin = slot.bulanKe === arisanViewMonth;
+      return '<tr class="' + (isWin ? 'win-row' : '') + '">'
         + '<td><b>Bulan ke-' + slot.bulanKe + '</b><br><small style="color:var(--mute)">' + esc(slot.periodeLabel) + '</small></td>'
         + '<td><b>' + esc(arisanWinnerLabel(slot)) + '</b>'
         + (slot.originalWinnerLabel
@@ -2542,7 +2545,7 @@ function renderArisan(){
         + '<td>' + rp(slot.nominalPot) + '</td>'
         + '<td>' + paidN + ' / ' + totalP + ' lunas</td>'
         + '</tr>'
-        + '<tr class="arisan-actions-row"><td colspan="4">' + actionsHtml + '</td></tr>';
+        + '<tr class="arisan-actions-row' + (isWin ? ' win-row' : '') + '"><td colspan="4">' + actionsHtml + '</td></tr>';
     }).join('');
 
     var curSlots = ar.schedule.filter(function(s){ return s.bulanKe === arisanViewMonth; });
