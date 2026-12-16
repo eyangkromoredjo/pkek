@@ -383,6 +383,17 @@ table.tbl.ledger-table th:nth-child(4),table.tbl.ledger-table td:nth-child(4){wi
 table.tbl.ledger-table th:nth-child(6),table.tbl.ledger-table td:nth-child(6){display:none}
 table.tbl.ledger-table .tag-pill{font-size:10px;padding:2px 6px;white-space:normal}
 table.tbl.ledger-table .btn{font-size:11px;padding:4px 8px;min-height:30px}
+.brand span,.sync-pill,.role-badge,.meta-line,.tag-pill,.kpi-card small,.chart-jabatan,.chk-item{font-size:13px}
+.chart-status,.pill,.alm,.card .st,.eyebrow{font-size:12px}
+.subtab{font-size:14px}
+.arisan-row-actions .btn,.arisan-row-actions label.btn{font-size:13px}
+table.tbl.arisan-roster-table th{font-size:12px}
+table.tbl.arisan-roster-table td{font-size:13px}
+table.tbl.arisan-sched-table td{font-size:13px}
+table.tbl.arisan-sched-table .toggle-btn{font-size:12px}
+table.tbl.ledger-table td{font-size:13px}
+table.tbl.ledger-table .tag-pill{font-size:11px}
+table.tbl.ledger-table .btn{font-size:12px}
 }
 @media (max-width:340px){
 .subtabs{grid-template-columns:1fr}
@@ -1185,7 +1196,7 @@ var can = {
   isPengurusOrAdmin: function(){ return currentUser && (currentUser.role === 'admin' || currentUser.role === 'pengurus'); },
   editSilsilah: function(){ return !!currentUser; },
   wipeSilsilah: function(){ return currentUser && currentUser.role === 'admin'; },
-  editAturan: function(){ return currentUser && currentUser.role === 'admin'; },
+  editAturan: function(){ return currentUser && (currentUser.role === 'admin' || currentUser.role === 'pengurus'); },
   editPengaturan: function(){ return currentUser && currentUser.role === 'admin'; },
   editUsers: function(){ return currentUser && currentUser.role === 'admin'; },
   editFinance: function(){ return currentUser && (currentUser.role === 'admin' || currentUser.role === 'bendahara'); },
@@ -2084,18 +2095,19 @@ function manTabIcon(id){
 
 function renderManajemen(){
   if(!can.editUsers() && manTab === 'akun') manTab = 'aturan';
+  if(!can.isAdmin() && manTab === 'firebase') manTab = 'aturan';
   var tabs = [
     ['aturan', 'Aturan Paguyuban'],
     ['anggota', 'Anggota Aktif & Iuran'],
     ['pengaturan', 'Pengaturan Iuran'],
     ...(can.editUsers() ? [['akun', 'Akun Pengguna']] : []),
-    ['firebase', 'Database Firebase']
+    ...(can.isAdmin() ? [['firebase', 'Database Firebase']] : [])
   ];
   var banner = '';
   if(currentUser.role === 'anggota'){
     banner = '<div class="info-banner"><span><b>Mode Lihat Saja (Anggota):</b> Anda dapat melihat data paguyuban, tetapi tidak dapat mengubah data manajemen atau keuangan.</span></div>';
   } else if(currentUser.role === 'pengurus'){
-    banner = '<div class="info-banner ok"><span><b>Akses Pengurus:</b> Anda dapat mengelola <b>Anggota Aktif</b>. Pencatatan pembayaran iuran dan transaksi kas/dana sosial hanya dapat dilakukan Bendahara/Admin.</span></div>';
+    banner = '<div class="info-banner ok"><span><b>Akses Pengurus:</b> Anda dapat mengelola <b>Anggota Aktif</b> dan <b>Aturan Paguyuban</b>. Pencatatan pembayaran iuran dan transaksi kas/dana sosial hanya dapat dilakukan Bendahara/Admin.</span></div>';
   } else if(currentUser.role === 'bendahara'){
     banner = '<div class="info-banner ok"><span><b>Akses Bendahara:</b> Anda dapat mencatat pembayaran iuran di menu <b>Anggota Aktif &amp; Iuran</b> serta transaksi kas/dana sosial di menu <b>Laporan</b>. Pengaturan nominal, akun, dan Firebase tetap dikelola Admin.</span></div>';
   }
@@ -2124,7 +2136,7 @@ function renderManajemen(){
 }
 
 function renderManAturan(){
-  var addBtn = can.editAturan() ? '<button class="btn pri sm" data-act="modal-aturan">+ Tambah Aturan</button>' : '<span class="tag-pill">Hanya Admin yang dapat mengubah aturan</span>';
+  var addBtn = can.editAturan() ? '<button class="btn pri sm" data-act="modal-aturan">+ Tambah Aturan</button>' : '<span class="tag-pill">Hanya Pengurus yang dapat mengubah aturan</span>';
   var rows = APP.aturan.length
     ? APP.aturan.map(function(r){
         var btns = can.editAturan()
@@ -2573,12 +2585,12 @@ function renderArisan(){
       }).join('');
 
       h += '<details class="panel arisan-collapse" data-arisan-card="payments"' + (arisanCardOpen.payments ? ' open' : '') + '><summary><h2>Catatan Setoran Arisan &mdash; Bulan ke-' + activeSlot.bulanKe + ' (' + esc(activeSlot.periodeLabel) + ')</h2><p>Penerima bulan ini: <b>' + esc(curSlots.map(arisanWinnerLabel).join(', ')) + '</b> &middot; Ketuk untuk melihat setoran.</p></summary>'
-        + '<div class="arisan-collapse-body"><div style="display:flex;gap:8px;justify-content:flex-end;margin-bottom:10px;flex-wrap:wrap"><input id="arisanPaySearch" type="search" placeholder="Cari nama anggota / kunci..." value="' + esc(arisanPaySearch) + '" style="flex:1;min-width:200px;border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;font:inherit"><select id="arMonthSelect" style="border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;background:#fff;font-weight:700">' + monthOpts.join('') + '</select><button class="btn sm" data-act="ar-copy-wa">Salin Info WA</button></div>'
+        + '<div class="arisan-collapse-body"><div style="display:flex;gap:8px;justify-content:flex-end;margin-bottom:10px;flex-wrap:wrap"><input id="arisanPaySearch" type="search" placeholder="Cari nama anggota / kunci..." value="' + esc(arisanPaySearch) + '" style="flex:1;min-width:200px;border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;font:inherit"><select id="arMonthSelect" style="border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;background:#fff;font-weight:700">' + monthOpts.join('') + '</select>' + (can.editFinance() ? '<button class="btn sm" data-act="ar-copy-wa">Salin Info WA</button>' : '') + '</div>'
         + '<div class="pay-grid">' + payCards + '</div></div></details>';
     }
 
     h += '<details class="panel arisan-collapse" data-arisan-card="schedule"' + (arisanCardOpen.schedule ? ' open' : '') + '><summary><h2>Jadwal Penerima Arisan</h2><p>Ditetapkan oleh ' + esc(ar.drawnBy || 'Admin') + ' pada ' + esc(tgl((ar.drawnAt || '').slice(0,10)) || 'tanggal tidak tersedia') + ' &middot; Ketuk untuk melihat jadwal.</p></summary>'
-      + '<div class="arisan-collapse-body"><div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="btn sm" data-act="ar-schedule-jpg">Unduh Rekap JPG</button></div><div class="tbl-wrap"><table class="tbl arisan-sched-table"><thead><tr><th>Bulan</th><th>Penerima</th><th>Nominal</th><th>Setoran Peserta</th></tr></thead><tbody>' + schedRows + '</tbody></table></div></div></details>';
+      + '<div class="arisan-collapse-body"><div style="display:flex;justify-content:flex-end;margin-bottom:10px">' + (can.editFinance() ? '<button class="btn sm" data-act="ar-schedule-jpg">Unduh Rekap JPG</button>' : '') + '</div><div class="tbl-wrap"><table class="tbl arisan-sched-table"><thead><tr><th>Bulan</th><th>Penerima</th><th>Nominal</th><th>Setoran Peserta</th></tr></thead><tbody>' + schedRows + '</tbody></table></div></div></details>';
 
     var changeLog = ar.changeLog || [];
     if(changeLog.length){
@@ -3783,6 +3795,7 @@ document.addEventListener('click', function(e){
       saveApp(['arisan']); closeDlg(); renderArisan(); return;
     }
     if(act === 'ar-copy-wa'){
+      if(!can.editFinance()) return;
       var waSlots = APP.arisan.schedule.filter(function(s){ return s.bulanKe === arisanViewMonth; });
       if(!waSlots.length) return;
       var waSlot = waSlots[0];
@@ -3791,8 +3804,7 @@ document.addEventListener('click', function(e){
       var peserta = APP.arisan.participants || [];
       var paidNames = [], unpaidNames = [];
       peserta.forEach(function(p){
-        var label = arisanParticipantLabel(p) + (p.drawKey ? ' (' + p.drawKey + ')' : '');
-        (paidIds[p.id] ? paidNames : unpaidNames).push(label);
+        (paidIds[p.id] ? paidNames : unpaidNames).push(arisanParticipantLabel(p));
       });
       var waLines = [
         '💰 *' + (APP.settings.namaPaguyuban || 'Paguyuban') + '*',
@@ -3818,6 +3830,7 @@ document.addEventListener('click', function(e){
       return;
     }
     if(act === 'ar-schedule-jpg'){
+      if(!can.editFinance()) return;
       downloadArisanScheduleJPG();
       return;
     }
@@ -3945,9 +3958,10 @@ document.addEventListener('click', function(e){
   if(id==='vTree'){view='tree';return renderSilsilah()}
   if(id==='vList'){view='list';return renderSilsilah()}
   if(id==='hideNote'){S.sample=false;saveSilsilah();return renderSilsilah()}
-  if(id==='clearSample'){auditSilsilah('wipe',null,'Data contoh dikosongkan');S.people=[];S.marriages=[];S.sample=false;S.nama='Keluarga Besar';saveSilsilah();return renderSilsilah()}
+  if(id==='clearSample'){if(!can.wipeSilsilah())return;auditSilsilah('wipe',null,'Data contoh dikosongkan');S.people=[];S.marriages=[];S.sample=false;S.nama='Keluarga Besar';saveSilsilah();return renderSilsilah()}
   if(id==='copyJ'){var ta=$('#jsonBox');ta.select();try{navigator.clipboard.writeText(ta.value).then(function(){$('#jerr').style.color='var(--acc)';$('#jerr').textContent='Tersalin.'},function(){$('#jerr').textContent='Gagal menyalin; teks sudah terblok, salin manual.'})}catch(x){$('#jerr').textContent='Gagal menyalin; teks sudah terblok, salin manual.'}return}
   if(id==='impJ'){
+    if(!can.wipeSilsilah())return;
     try{
       var imported=JSON.parse($('#jsonBox').value);
       if(!imported||!Array.isArray(imported.people)) throw 0;
