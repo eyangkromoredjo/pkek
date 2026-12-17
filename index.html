@@ -1052,6 +1052,7 @@ var FB = {
   applyingRemote: false,
   itemMode: {},
   itemDocs: {},
+  itemSubs: {},
   pendingLocal: {},
   dirtySlices: {}
 };
@@ -1101,9 +1102,11 @@ function firebaseLoginUser(u, password){
 function onFirebaseAuthState(fbUser){
   if(!fbUser){
     if(currentUser && !localAuthBypass) logout();
+    try{ if(FB.auth) FB.auth.signInAnonymously().catch(function(){}); }catch(e){}
     return;
   }
   startFirebaseSync();
+  if(fbUser.isAnonymous) return;
   var email = String(fbUser.email || '').toLowerCase();
   var u = APP.users.find(function(x){ return authEmailFor(x).toLowerCase() === email; });
   if(u && canLogin(u)){
@@ -1199,8 +1202,15 @@ function sliceDocData(slice){
 
 function pushSliceToFirebase(slice){
   if(!FB.db || !FB.enabled || FB.applyingRemote) return Promise.resolve();
-  if(ITEM_SLICES[slice] && FB.itemMode[slice] === 'items') return pushItemSliceToFirebase(slice);
-  if(OBJECT_ITEM_SLICES[slice] && FB.itemMode[slice] === 'items') return pushObjectSliceToFirebase(slice);
+  if(ITEM_SLICES[slice] || OBJECT_ITEM_SLICES[slice]){
+    if(FB.itemMode[slice] === 'items'){
+      return ITEM_SLICES[slice] ? pushItemSliceToFirebase(slice) : pushObjectSliceToFirebase(slice);
+    }
+    if(FB.itemMode[slice] !== 'legacy'){
+      FB.dirtySlices[slice] = true;
+      return Promise.resolve();
+    }
+  }
   var payload = sliceDocData(slice);
   if(!payload) return Promise.resolve();
   return FB.db.collection(FB.collection).doc(slice).set(payload).then(function(){
@@ -1216,11 +1226,7 @@ function pushSliceToFirebase(slice){
 function pushAllToFirebase(){
   if(!FB.db) return Promise.reject(new Error('Firebase belum terhubung.'));
   var slices = ['settings','users','aturan','anggota','iuranPayments','kasPengeluaran','financialTransactions','kegiatanTriwulan','anjangsana','arisan','silsilah','auditLog'];
-  return Promise.all(slices.map(function(sl){
-    if(ITEM_SLICES[sl] && FB.itemMode[sl] === 'items') return pushItemSliceToFirebase(sl);
-    if(OBJECT_ITEM_SLICES[sl] && FB.itemMode[sl] === 'items') return pushObjectSliceToFirebase(sl);
-    return FB.db.collection(FB.collection).doc(sl).set(sliceDocData(sl));
-  }));
+  return Promise.all(slices.map(function(sl){ return pushSliceToFirebase(sl); }));
 }
 
 function applyRemoteSlice(slice, docData){
@@ -1294,7 +1300,7 @@ function applyRemoteSlice(slice, docData){
   } finally {
     FB.applyingRemote = false;
   }
-  if((accountStatusChanged || defaultPasswordChanged) && FB.enabled && FB.db) pushSliceToFirebase('users');
+  if((accountStatusChanged || defaultPasswordChanged) && FB.enabled && FB.db && (!FB.auth || (FB.auth.currentUser && !FB.auth.currentUser.isAnonymous))) pushSliceToFirebase('users');
 }
 
 function pullAllFromFirebase(){
@@ -1621,6 +1627,7 @@ function migrateObjectSliceToItems(slice){
       return b2.commit();
     }).then(function(){
       FB.itemMode[slice] = 'items';
+      FB.itemSubs[slice] = true;
       FB.itemDocs[slice] = { meta: meta, arr: arrMaps };
       attachObjectSliceListeners(slice);
       FB.status = 'cloud';
@@ -1673,6 +1680,7 @@ function migrateArraySliceToItems(slice){
       });
     }).then(function(){
       FB.itemMode[slice] = 'items';
+      FB.itemSubs[slice] = true;
       FB.itemDocs[slice] = {};
       uniq.forEach(function(it){ FB.itemDocs[slice][it.id] = Object.assign({}, it); });
       attachItemSliceListener(slice);
@@ -1695,6 +1703,7 @@ function clearFbUnsubs(){
   fbSyncStarted = false;
   FB.itemMode = {};
   FB.itemDocs = {};
+  FB.itemSubs = {};
   FB.pendingLocal = {};
   FB.dirtySlices = {};
 }
@@ -1706,12 +1715,13 @@ function attachFirebaseSync(slices){
       var d = doc.data();
       if(ITEM_SLICES[sl] || OBJECT_ITEM_SLICES[sl]){
         if(d && d.v === 2){
-          if(FB.itemMode[sl] !== 'items'){
-            FB.itemMode[sl] = 'items';
-            if(ITEM_SLICES[sl]) attachItemSliceListener(sl);
-            else attachObjectSliceListeners(sl);
-            if(ITEM_SLICES[sl]) reloadItemSlice(sl); else reloadObjectSlice(sl);
+          var becameItems = FB.itemMode[sl] !== 'items';
+          FB.itemMode[sl] = 'items';
+          if(!FB.itemSubs[sl]){
+            FB.itemSubs[sl] = true;
+            if(ITEM_SLICES[sl]) attachItemSliceListener(sl); else attachObjectSliceListeners(sl);
           }
+          if(becameItems){ if(ITEM_SLICES[sl]) reloadItemSlice(sl); else reloadObjectSlice(sl); }
           return;
         }
         if(FB.itemMode[sl] === 'items') return;
@@ -1872,6 +1882,7 @@ function connectFirebase(savedEntry){
       FB.db = app.firestore();
       try{ FB.auth = app.auth(); }catch(e){ FB.auth = null; }
       try{ FB.storage = app.storage(); }catch(e){ FB.storage = null; }
+      pullAllFromFirebase().catch(function(){});
       if(FB.auth){
         FB.status = 'cloud';
         FB.msg = 'Menunggu login...';
@@ -3101,6 +3112,9 @@ function renderManAkun(){
   var visibleUsers = APP.users.filter(function(u){
     var linked = u.silsilahId ? P(u.silsilahId) : null;
     return !linked || !isDeceased(linked);
+  }).sort(function(a, b){
+    return String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' })
+      || String(a.username || '').localeCompare(String(b.username || ''), 'id', { sensitivity: 'base' });
   });
   var rows = visibleUsers.map(function(u){
     var linkedPerson = u.silsilahId ? P(u.silsilahId) : null;
@@ -3137,7 +3151,10 @@ function pendingMemberCredentials(){
     var person = P(u.silsilahId);
     if(!person) return null;
     return { nama: person.nama, username: u.username, password: MEMBER_DEFAULT_PASSWORD };
-  }).filter(Boolean);
+  }).filter(Boolean).sort(function(a, b){
+    return String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' })
+      || String(a.username || '').localeCompare(String(b.username || ''), 'id', { sensitivity: 'base' });
+  });
 }
 function showPendingMemberCredentials(){
   if(!can.editUsers()) return;
