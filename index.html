@@ -1303,6 +1303,13 @@ function applyRemoteSlice(slice, docData){
   if((accountStatusChanged || defaultPasswordChanged) && FB.enabled && FB.db && (!FB.auth || (FB.auth.currentUser && !FB.auth.currentUser.isAnonymous))) pushSliceToFirebase('users');
 }
 
+function sliceHasUnitDocs(slice){
+  if(ITEM_SLICES[slice]) return itemSliceCollection(slice).limit(1).get().then(function(s){ return !s.empty; });
+  var cfg = OBJECT_ITEM_SLICES[slice];
+  var first = cfg && Object.keys(cfg.arrays)[0];
+  if(!first) return Promise.resolve(false);
+  return FB.db.collection(FB.collection).doc(slice).collection(cfg.arrays[first]).limit(1).get().then(function(s){ return !s.empty; });
+}
 function pullAllFromFirebase(){
   if(!FB.db) return Promise.reject(new Error('Firebase belum terhubung.'));
   var slices = ['settings','users','aturan','anggota','iuranPayments','kasPengeluaran','financialTransactions','kegiatanTriwulan','anjangsana','arisan','silsilah','auditLog'];
@@ -1312,10 +1319,20 @@ function pullAllFromFirebase(){
         var d = snap.exists ? snap.data() : null;
         if(d && d.v === 2){
           FB.itemMode[sl] = 'items';
-          var reloadFn = ITEM_SLICES[sl] ? reloadItemSlice : reloadObjectSlice;
-          return reloadFn(sl).then(function(){ return true; });
+          var reloadFn0 = ITEM_SLICES[sl] ? reloadItemSlice : reloadObjectSlice;
+          return reloadFn0(sl).then(function(){ return true; });
         }
-        FB.itemMode[sl] = 'legacy';
+        if(!snap.exists){ FB.itemMode[sl] = 'legacy'; return false; }
+        return sliceHasUnitDocs(sl).then(function(hasDocs){
+          if(hasDocs){
+            FB.itemMode[sl] = 'items';
+            var reloadFn = ITEM_SLICES[sl] ? reloadItemSlice : reloadObjectSlice;
+            return reloadFn(sl).then(function(){ return true; });
+          }
+          FB.itemMode[sl] = 'legacy';
+          applyRemoteSlice(sl, snap.data());
+          return true;
+        });
       }
       if(snap.exists) applyRemoteSlice(sl, snap.data());
       return snap.exists;
@@ -1487,7 +1504,14 @@ function reloadObjectSlice(slice){
   var cfg = OBJECT_ITEM_SLICES[slice];
   var names = Object.keys(cfg.arrays);
   return FB.db.collection(FB.collection).doc(slice).get().then(function(snap){
-    var st = { meta: snap.exists ? Object.assign({}, snap.data().meta || {}) : {}, arr: {} };
+    var sd = snap.exists ? snap.data() : {};
+    var metaSrc = Object.assign({}, sd.meta || {});
+    if(sd.data && typeof sd.data === 'object'){
+      Object.keys(sd.data).forEach(function(k){
+        if(!cfg.arrays[k] && metaSrc[k] === undefined) metaSrc[k] = sd.data[k];
+      });
+    }
+    var st = { meta: metaSrc, arr: {} };
     return Promise.all(names.map(function(an){
       return FB.db.collection(FB.collection).doc(slice).collection(cfg.arrays[an]).get().then(function(s2){
         var map = {};
