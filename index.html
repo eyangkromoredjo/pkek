@@ -834,7 +834,7 @@ var MEMBER_DEFAULT_PASSWORD_VERSION = 1;
 function applyMemberDefaultPassword(users){
   var changed = false;
   (users || []).forEach(function(user){
-    if(user.role === 'anggota' && user.silsilahId && user.memberDefaultPasswordVersion !== MEMBER_DEFAULT_PASSWORD_VERSION){
+    if(user.role === 'anggota' && user.silsilahId && user.memberDefaultPasswordVersion !== MEMBER_DEFAULT_PASSWORD_VERSION && user.passwordChangeRequired){
       user.passHash = sha256(MEMBER_DEFAULT_PASSWORD);
       rotateAuthKey(user);
       user.passwordChangeRequired = true;
@@ -4590,6 +4590,7 @@ document.addEventListener('submit', function(e){
     account.passHash = sha256(newPass);
     rotateAuthKey(account);
     account.passwordChangeRequired = false;
+    account.memberDefaultPasswordVersion = MEMBER_DEFAULT_PASSWORD_VERSION;
     account.passwordChangedAt = new Date().toISOString();
     currentUser = account;
     saveApp(['users']);
@@ -5086,6 +5087,7 @@ document.addEventListener('click', function(e){
         uo.passHash = sha256(upw);
         rotateAuthKey(uo);
       }
+      uo.memberDefaultPasswordVersion = MEMBER_DEFAULT_PASSWORD_VERSION;
       if(!D.key) APP.users.push(uo);
       logAppAudit(D.key ? 'akun-ubah' : 'akun-tambah', 'Akun ' + (D.key ? 'diubah' : 'dibuat') + ': ' + uname + ' (' + uo.nama + ', peran ' + uo.role + (upw ? ', password diganti' : '') + ')');
       saveApp(['users','auditLog']);
