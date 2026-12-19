@@ -1,0 +1,140 @@
+rules_version = '2';
+
+// ============================================================
+// PKEK New Gen3 â€” Firestore Security Rules (RBAC) v4
+// Primitive yang dipakai (sudah teruji): exists(), get(),
+// List.hasAny(), perbandingan langsung. Tanpa helper kompleks.
+// ============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function roleDocPath(){
+      return /databases/$(database)/documents/paguyuban_v2/roleIndex/emails/$(request.auth.token.email);
+    }
+    function rd(){
+      return get(roleDocPath()).data;
+    }
+    function hasRoleDoc(){
+      return request.auth != null
+        && request.auth.token.email != null
+        && exists(roleDocPath());
+    }
+    function hasPerm(p){
+      return hasRoleDoc() && rd().perms.hasAny([p]);
+    }
+    function roleIs(r){
+      return hasRoleDoc() && rd().role == r;
+    }
+    function isSuper(){ return roleIs('superadmin'); }
+    function isAdminRole(){ return isSuper() || roleIs('admin'); }
+    function isStaff(){ return request.auth != null && request.auth.token.email != null; }
+
+    // Target dokumen users/roleIndex tidak boleh privilege-admin
+    // kecuali oleh Super Admin.
+    function targetPrivileged(data){
+      return ['admin', 'superadmin'].hasAny([data.role]);
+    }
+
+    // ---------- Dokumen publik (tanpa login) ----------
+    match /paguyuban_v2/public {
+      allow read: if true;
+      allow write: if hasPerm('privacy.manage') || isSuper();
+    }
+
+    // ---------- Role index ----------
+    match /paguyuban_v2/roleIndex/emails/{email} {
+      allow read: if isStaff();
+      allow create: if request.auth != null && (
+        isSuper() || hasPerm('roles.manage') ||
+        (hasPerm('users.manage') && ['member', 'management', 'treasurer'].hasAny([request.resource.data.role])) ||
+        (!exists(/databases/$(database)/documents/paguyuban_v2/roleIndex/emails/_locked)
+          && request.resource.data.role == 'superadmin')
+      );
+      allow update: if request.auth != null && (
+        isSuper() || hasPerm('roles.manage') ||
+        (hasPerm('users.manage')
+          && ['member', 'management', 'treasurer'].hasAny([request.resource.data.role])
+          && ['member', 'management', 'treasurer'].hasAny([resource.data.role]))
+      );
+      allow delete: if request.auth != null && (
+        isSuper() || hasPerm('roles.manage') ||
+        (hasPerm('users.manage') && ['member', 'management', 'treasurer'].hasAny([resource.data.role]))
+      );
+    }
+
+    // ---------- Parent doc per slice ----------
+    match /paguyuban_v2/{slice} {
+      allow read: if isStaff();
+      allow write: if
+        (slice == 'settings' && (hasPerm('settings.manage') || isSuper())) ||
+        (slice == 'arisan' && hasPerm('arisan.manage')) ||
+        (slice == 'silsilah' && (hasPerm('genealogy.update') || hasPerm('genealogy.approve'))) ||
+        (slice != 'settings' && slice != 'arisan' && slice != 'silsilah' && isStaff());
+
+      match /{sub}/{docId} {
+        // ===== Baca =====
+        allow read: if isStaff() && (
+          slice == 'users' ||
+          slice == 'userDirectory' ||
+          slice == 'changeRequests' ||
+          slice == 'aturan' ||
+          (slice == 'anggota' && hasPerm('members.view')) ||
+          (slice == 'iuranPayments' && (
+            hasPerm('finance.view_all') ||
+            (hasPerm('finance.view_own') && resource.data.anggotaId == rd().anggotaId)
+          )) ||
+          ((slice == 'kasPengeluaran' || slice == 'financialTransactions') && hasPerm('finance.view_all')) ||
+          ((slice == 'kegiatanTriwulan' || slice == 'anjangsana') && hasPerm('events.view')) ||
+          (slice == 'arisan' && hasPerm('arisan.view')) ||
+          (slice == 'silsilah' && hasPerm('genealogy.view')) ||
+          (slice == 'auditLog' && hasPerm('audit.view'))
+        );
+
+        // ===== Buat =====
+        allow create: if request.auth != null && (
+          (slice == 'users' && (isSuper() || (hasPerm('users.manage') && !targetPrivileged(request.resource.data)))) ||
+          (slice == 'userDirectory' && hasPerm('users.manage')) ||
+          (slice == 'anggota' && (hasPerm('members.create') || hasPerm('members.approve'))) ||
+          (slice == 'aturan' && hasPerm('organisasi.manage')) ||
+          ((slice == 'iuranPayments' || slice == 'kasPengeluaran' || slice == 'financialTransactions') && (hasPerm('finance.create') || hasPerm('finance.update'))) ||
+          ((slice == 'kegiatanTriwulan' || slice == 'anjangsana') && hasPerm('events.manage')) ||
+          (slice == 'arisan' && hasPerm('arisan.manage')) ||
+          (slice == 'silsilah' && (hasPerm('genealogy.update') || hasPerm('genealogy.approve'))) ||
+          (slice == 'auditLog' && isStaff()) ||
+          (slice == 'changeRequests' && isStaff())
+        );
+
+        // ===== Ubah =====
+        allow update: if request.auth != null && (
+          (slice == 'users' && (isSuper()
+            || (hasPerm('users.manage') && !targetPrivileged(request.resource.data) && !targetPrivileged(resource.data)))) ||
+          (slice == 'userDirectory' && hasPerm('users.manage')) ||
+          (slice == 'anggota' && (hasPerm('members.update') || hasPerm('members.approve'))) ||
+          (slice == 'aturan' && hasPerm('organisasi.manage')) ||
+          ((slice == 'iuranPayments' || slice == 'kasPengeluaran' || slice == 'financialTransactions') && (hasPerm('finance.update') || hasPerm('finance.create'))) ||
+          (slice == 'kegiatanTriwulan' && (hasPerm('events.manage') || (hasPerm('events.view') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['kehadiran'])))) ||
+          (slice == 'anjangsana' && hasPerm('events.manage')) ||
+          (slice == 'arisan' && hasPerm('arisan.manage')) ||
+          (slice == 'silsilah' && (hasPerm('genealogy.update') || hasPerm('genealogy.approve'))) ||
+          (slice == 'auditLog' && hasPerm('audit.view')) ||
+          (slice == 'changeRequests' && isStaff())
+        );
+
+        // ===== Hapus =====
+        allow delete: if request.auth != null && (
+          (slice == 'users' && (isSuper() || (hasPerm('users.manage') && !targetPrivileged(resource.data)))) ||
+          (slice == 'userDirectory' && hasPerm('users.manage')) ||
+          (slice == 'anggota' && (hasPerm('members.delete') || hasPerm('members.approve'))) ||
+          (slice == 'aturan' && hasPerm('organisasi.manage')) ||
+          ((slice == 'iuranPayments' || slice == 'kasPengeluaran' || slice == 'financialTransactions') && hasPerm('finance.delete')) ||
+          ((slice == 'kegiatanTriwulan' || slice == 'anjangsana') && isAdminRole()) ||
+          (slice == 'arisan' && hasPerm('arisan.manage')) ||
+          (slice == 'silsilah' && (hasPerm('genealogy.update') || hasPerm('genealogy.approve'))) ||
+          (slice == 'auditLog' && hasPerm('audit.view')) ||
+          (slice == 'changeRequests' && isStaff())
+        );
+      }
+    }
+  }
+}
