@@ -44,18 +44,36 @@ service cloud.firestore {
 
     // ---------- Role index ----------
     match /paguyuban_v2/roleIndex/emails/{email} {
+      // Self-service (di-inline agar wildcard {email} pasti terbaca):
+      // pengguna boleh menulis ULANG hanya doc miliknya sendiri
+      // (email Auth == doc id) dengan role non-privileged dan perms yang
+      // dibatasi ke permission level-view. Mencegah user non-privileged
+      // terkunci saat authKey berotasi (email Auth baru -> doc baru)
+      // tanpa memberi jalan eskalasi privilege.
       allow read: if isStaff();
       allow create: if request.auth != null && (
         isSuper() || hasPerm('roles.manage') ||
         (hasPerm('users.manage') && ['member', 'management', 'treasurer'].hasAny([request.resource.data.role])) ||
         (!exists(/databases/$(database)/documents/paguyuban_v2/roleIndex/emails/_locked)
-          && request.resource.data.role == 'superadmin')
+          && request.resource.data.role == 'superadmin') ||
+        (request.auth.token.email == email
+          && ['member', 'management', 'treasurer'].hasAny([request.resource.data.role])
+          && request.resource.data.perms.hasOnly([
+            'members.view', 'genealogy.view', 'events.view',
+            'finance.view_own', 'arisan.view', 'users.view'
+          ]))
       );
       allow update: if request.auth != null && (
         isSuper() || hasPerm('roles.manage') ||
         (hasPerm('users.manage')
           && ['member', 'management', 'treasurer'].hasAny([request.resource.data.role])
-          && ['member', 'management', 'treasurer'].hasAny([resource.data.role]))
+          && ['member', 'management', 'treasurer'].hasAny([resource.data.role])) ||
+        (request.auth.token.email == email
+          && ['member', 'management', 'treasurer'].hasAny([request.resource.data.role])
+          && request.resource.data.perms.hasOnly([
+            'members.view', 'genealogy.view', 'events.view',
+            'finance.view_own', 'arisan.view', 'users.view'
+          ]))
       );
       allow delete: if request.auth != null && (
         isSuper() || hasPerm('roles.manage') ||

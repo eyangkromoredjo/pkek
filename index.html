@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="utf-8">
@@ -251,6 +251,7 @@ header.top::after{content:"";position:absolute;inset:0;opacity:.18;background-im
 .card{display:flex;align-items:center;gap:9px;text-align:left;background:var(--card);border:1.5px solid var(--line);border-left:5px solid var(--L);border-radius:16px;padding:9px 12px 9px 9px;cursor:pointer;box-shadow:var(--shadow);min-width:150px;max-width:220px;font-size:15px;transition:transform .15s;position:relative}
 .card:hover{transform:translateY(-2px)}
 .card.P{border-left-color:var(--P)}
+.pub-tree .card{cursor:default}
 .card.hit{background:var(--hit);outline:2px solid var(--gold)}
 .card.dim{opacity:.35}
 .av{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font:700 16px Poppins,sans-serif;color:#fff;background:var(--L)}
@@ -758,7 +759,11 @@ var DEFAULT_FIREBASE_CONFIG = {
   storageBucket: "pkek2-2027.firebasestorage.app",
   messagingSenderId: "576089690961",
   appId: "1:576089690961:web:bb79033a6a48c426a03970",
-  measurementId: "G-68P353Q54H"
+  measurementId: "G-68P353Q54H",
+  databaseURL: "https://pkek2-2027-default-rtdb.asia-southeast1.firebasedatabase.app",
+  // Backend database: "firestore" (default) atau "rtdb" (Realtime Database —
+  // tanpa kuota harian).
+  engine: "rtdb"
 };
 
 var LEGACY_KEY = 'silsilah-keluarga-v1';
@@ -977,12 +982,15 @@ function migrateSilsilah(o){
 
 /* ---------- Default App State ---------- */
 var ROLE_LEGACY = { anggota: 'member', pengurus: 'management', bendahara: 'treasurer', admin: 'superadmin' };
-function migrateUserRoles(users){
+function migrateUserRoles(users, settings){
+  var rbac = (settings && settings.rbac) || (APP.settings && APP.settings.rbac) || {};
+  var custom = (rbac.customRoles && typeof rbac.customRoles === 'object') ? rbac.customRoles : {};
   (users || []).forEach(function(u){
     if(!u) return;
     delete u.loginApproved;
     if(ROLE_LEGACY[u.role]) u.role = ROLE_LEGACY[u.role];
-    if(u.role !== 'member' && u.role !== 'management' && u.role !== 'treasurer' && u.role !== 'admin' && u.role !== 'superadmin') u.role = 'member';
+    var fixed = u.role === 'member' || u.role === 'management' || u.role === 'treasurer' || u.role === 'admin' || u.role === 'superadmin';
+    if(!fixed && !custom[u.role]) u.role = 'member';
   });
 }
 function defaultUsers(){
@@ -1021,7 +1029,7 @@ function defaultAppState(legacySilsilah){
       alokasiDansos: 40000,
       nominalKonsumsiPerKeluarga: 50000,
       catatanPengaturan: 'Iuran wajib Rp100.000 per Kepala Keluarga; Rp60.000 dialokasikan ke kas dan Rp40.000 ke dana sosial. Konsumsi diambil dari kas sesuai kesepakatan.',
-      rbac: { roles: {} },
+      rbac: { roles: {}, customRoles: {} },
       privacy: {
         publikProfil: true, publikSejarah: false, publikVisi: false, publikMisi: false,
         publikPengurus: true, publikKegiatan: true, publikDokumentasi: false,
@@ -1111,8 +1119,9 @@ function normalizeApp(o){
   } else {
     kepMigrateStrata(o.settings.kepengurusan);
   }
-  o.settings.rbac = Object.assign({ roles: {} }, o.settings.rbac || {});
+  o.settings.rbac = Object.assign({ roles: {}, customRoles: {} }, o.settings.rbac || {});
   if(!o.settings.rbac.roles || typeof o.settings.rbac.roles !== 'object') o.settings.rbac.roles = {};
+  if(!o.settings.rbac.customRoles || typeof o.settings.rbac.customRoles !== 'object') o.settings.rbac.customRoles = {};
   o.settings.privacy = Object.assign({
     publikProfil: true, publikSejarah: false, publikVisi: false, publikMisi: false,
     publikPengurus: true, publikKegiatan: true, publikDokumentasi: false,
@@ -1121,7 +1130,7 @@ function normalizeApp(o){
   if(['public', 'limited', 'private'].indexOf(o.settings.privacy.silsilahPublik) < 0) o.settings.privacy.silsilahPublik = 'limited';
   o.settings.publicContent = Object.assign({ tentang: '', sejarah: '', visi: '', misi: '', kontak: '' }, o.settings.publicContent || {});
   o.users = Array.isArray(o.users) && o.users.length ? o.users : def.users;
-  migrateUserRoles(o.users);
+  migrateUserRoles(o.users, o.settings);
   o.changeRequests = Array.isArray(o.changeRequests) ? o.changeRequests : [];
   o.userDirectory = Array.isArray(o.userDirectory) ? o.userDirectory : [];
   o.aturan = Array.isArray(o.aturan) ? o.aturan : def.aturan;
@@ -1225,10 +1234,13 @@ var S = APP.silsilah;
 var FB = {
   cfg: null,
   enabled: false,
+  engine: 'firestore',
   collection: 'paguyuban_v2',
   status: 'local',
   msg: 'Mode Lokal',
   db: null,
+  rtdb: null,
+  legacyFs: null,
   auth: null,
   storage: null,
   unsubs: [],
@@ -1258,9 +1270,19 @@ var OBJECT_ITEM_SLICES = {
 };
 var localAuthBypass = false;
 function authEmailFor(u){
+  // Email Auth SAMA untuk engine firestore maupun rtdb agar akun Firebase
+  // Auth yang sudah ada tetap berlaku setelah migrasi (tanpa reset password).
+  // Karakter '.' pada email tidak boleh menjadi key RTDB, tetapi itu hanya
+  // masalah untuk doc id roleIndex — ditangani roleIndexDocId().
   var base = 'u-' + String(u && u.id || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
   var key = String(u && u.authKey || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
   return base + (key ? '-' + key : '') + '@pkek.paguyuban';
+}
+function roleIndexDocId(email){
+  email = String(email || '').toLowerCase();
+  // RTDB melarang '.' pada key path; ganti jadi '_'. Rules RTDB menghitung
+  // hal yang sama via auth.token.email.replace('.', '_').
+  return FB.engine === 'rtdb' ? email.replace(/\./g, '_') : email;
 }
 function rotateAuthKey(u){
   u.authKey = uid('k');
@@ -1319,13 +1341,13 @@ function onFirebaseAuthState(fbUser){
 
 function loadFbConfig(){
   if(DEFAULT_FIREBASE_CONFIG && DEFAULT_FIREBASE_CONFIG.apiKey){
-    return { enabled: true, collection: 'paguyuban_v2', config: DEFAULT_FIREBASE_CONFIG };
+    return { enabled: true, collection: 'paguyuban_v2', config: DEFAULT_FIREBASE_CONFIG, engine: DEFAULT_FIREBASE_CONFIG.engine || 'firestore' };
   }
   try{
     var raw = localStorage.getItem(FB_CFG_KEY);
     if(raw){
       var parsed = JSON.parse(raw);
-      if(parsed && parsed.config && parsed.config.apiKey) return parsed;
+      if(parsed && parsed.config && parsed.config.apiKey) return { enabled: true, collection: parsed.collection || 'paguyuban_v2', config: parsed.config, engine: parsed.engine || parsed.config.engine || 'firestore' };
     }
   }catch(e){}
   return null;
@@ -1514,7 +1536,13 @@ function applyRemoteSlice(slice, docData){
   } finally {
     FB.applyingRemote = false;
   }
-  if((accountStatusChanged || defaultPasswordChanged) && FB.enabled && FB.db && (!FB.auth || (FB.auth.currentUser && !FB.auth.currentUser.isAnonymous))) pushSliceToFirebase('users');
+  if((accountStatusChanged || defaultPasswordChanged) && FB.enabled && FB.db && (!FB.auth || (FB.auth.currentUser && !FB.auth.currentUser.isAnonymous))){
+    pushSliceToFirebase('users');
+    // Sweep password default me-rotate authKey -> email Auth baru -> doc
+    // roleIndex lama yatim. Hanya Super Admin yang boleh menulis roleIndex
+    // untuk semua pengguna, jadi sinkron ulang di sini.
+    if(defaultPasswordChanged && can.isSuper()) syncAllRoleIndex();
+  }
 }
 
 /* ---------- Sinkronisasi sadar-role (Firestore Rules) ---------- */
@@ -1555,43 +1583,69 @@ function itemSliceQuery(slice){
   return q;
 }
 function sliceHasUnitDocs(slice){
-  if(ITEM_SLICES[slice]) return itemSliceCollection(slice).limit(1).get().then(function(s){ return !s.empty; });
-  var cfg = OBJECT_ITEM_SLICES[slice];
-  var first = cfg && Object.keys(cfg.arrays)[0];
-  if(!first) return Promise.resolve(false);
-  return FB.db.collection(FB.collection).doc(slice).collection(cfg.arrays[first]).limit(1).get().then(function(s){ return !s.empty; });
+  var q;
+  if(ITEM_SLICES[slice]){
+    // Harus memakai query terfilter (mis. iuranPayments.by anggotaId) agar
+    // tidak ditolak Firestore Rules untuk user finance.view_own.
+    q = itemSliceQuery(slice).limit(1);
+  } else {
+    var cfg = OBJECT_ITEM_SLICES[slice];
+    var first = cfg && Object.keys(cfg.arrays)[0];
+    if(!first) return Promise.resolve(false);
+    q = FB.db.collection(FB.collection).doc(slice).collection(cfg.arrays[first]).limit(1);
+  }
+  return q.get().then(function(s){ return !s.empty; });
 }
 function pullAllFromFirebase(){
   if(!FB.db) return Promise.reject(new Error('Firebase belum terhubung.'));
   var slices = fbReadableSlices();
+  var parentSnaps = {};
+  // Fase 1: ambil dokumen induk semua slice secara paralel.
   return Promise.all(slices.map(function(sl){
     return FB.db.collection(FB.collection).doc(sl).get().then(function(snap){
-      if(ITEM_SLICES[sl] || OBJECT_ITEM_SLICES[sl]){
-        var d = snap.exists ? snap.data() : null;
-        if(d && d.v === 2){
-          FB.itemMode[sl] = 'items';
-          var reloadFn0 = ITEM_SLICES[sl] ? reloadItemSlice : reloadObjectSlice;
-          return reloadFn0(sl).then(function(){ return true; });
-        }
-        if(!snap.exists){ FB.itemMode[sl] = 'legacy'; return false; }
-        return sliceHasUnitDocs(sl).then(function(hasDocs){
-          if(hasDocs){
-            FB.itemMode[sl] = 'items';
-            var reloadFn = ITEM_SLICES[sl] ? reloadItemSlice : reloadObjectSlice;
-            return reloadFn(sl).then(function(){ return true; });
-          }
-          FB.itemMode[sl] = 'legacy';
-          applyRemoteSlice(sl, snap.data());
-          return true;
-        });
-      }
-      if(snap.exists) applyRemoteSlice(sl, snap.data());
-      return snap.exists;
-    }).catch(function(err){
-      console.warn('Gagal pull slice [' + sl + ']:', err);
-      throw err;
+      parentSnaps[sl] = snap;
+      return true;
     });
-  }));
+  })).then(function(){
+    // Fase 2: reload unit BERURUTAN mengikuti urutan FB_SLICES. Urutan penting:
+    // 'anggota' harus selesai sebelum 'iuranPayments' karena query iuranPayments
+    // untuk finance.view_own memerlukan anggotaId dari APP.anggota.
+    var chain = Promise.resolve();
+    slices.forEach(function(sl){
+      chain = chain.then(function(){
+        var snap = parentSnaps[sl];
+        var d = snap && snap.exists ? snap.data() : null;
+        if(ITEM_SLICES[sl] || OBJECT_ITEM_SLICES[sl]){
+          if(d && d.v === 2){
+            FB.itemMode[sl] = 'items';
+            var reloadFn0 = ITEM_SLICES[sl] ? reloadItemSlice : reloadObjectSlice;
+            return reloadFn0(sl).then(function(){ return true; });
+          }
+          // Backend kosong -> langsung mode items agar push berikutnya menulis
+          // format per-unit (v:2), bukan legacy {items:[...]}.
+          if(!snap.exists){ FB.itemMode[sl] = 'items'; return false; }
+          return sliceHasUnitDocs(sl).then(function(hasDocs){
+            if(hasDocs){
+              FB.itemMode[sl] = 'items';
+              var reloadFn = ITEM_SLICES[sl] ? reloadItemSlice : reloadObjectSlice;
+              return reloadFn(sl).then(function(){ return true; });
+            }
+            FB.itemMode[sl] = 'legacy';
+            applyRemoteSlice(sl, snap.data());
+            return true;
+          });
+        }
+        if(snap.exists) applyRemoteSlice(sl, snap.data());
+        return snap.exists;
+      }).catch(function(err){
+        // Satu slice yang ditolak rules tidak boleh menjatuhkan seluruh sync —
+        // slice lain tetap diterapkan agar APP.users dkk. tidak kosong.
+        console.warn('Gagal pull slice [' + sl + ']:', err);
+        return false;
+      });
+    });
+    return chain;
+  });
 }
 
 function itemSliceCollection(slice){
@@ -1857,6 +1911,12 @@ function pushObjectSliceToFirebase(slice){
     console.warn('Firebase object write error [' + slice + ']:', err);
   });
 }
+var FB_DELETE_SENTINEL = { __fbFieldDelete: true };
+function fbFieldDelete(){
+  // Di mode RTDB tidak ada firebase.firestore — pakai sentinel yang
+  // diterjemahkan facade menjadi null (RTDB menghapus key bernilai null).
+  return FB.engine === 'rtdb' ? FB_DELETE_SENTINEL : firebase.firestore.FieldValue.delete();
+}
 function migrateObjectSliceToItems(slice){
   if(!can.isAdmin() || !FB.db) return Promise.resolve({ ok: false, msg: 'Fitur migrasi hanya untuk Admin saat Firebase terhubung.' });
   if(FB.itemMode[slice] === 'items') return Promise.resolve({ ok: true, msg: 'Data ' + slice + ' sudah memakai mode dokumen per-unit.' });
@@ -1904,7 +1964,7 @@ function migrateObjectSliceToItems(slice){
       }));
     }).then(function(){
       var b2 = FB.db.batch();
-      b2.set(parentRef, { v: 2, meta: meta, updatedAt: new Date().toISOString(), data: firebase.firestore.FieldValue.delete() }, { merge: true });
+      b2.set(parentRef, { v: 2, meta: meta, updatedAt: new Date().toISOString(), data: fbFieldDelete() }, { merge: true });
       return b2.commit();
     }).then(function(){
       FB.itemMode[slice] = 'items';
@@ -1955,7 +2015,7 @@ function migrateArraySliceToItems(slice){
         var b2 = FB.db.batch();
         b2.set(parentRef, {
           v: 2, updatedAt: new Date().toISOString(), count: uniq.length,
-          items: firebase.firestore.FieldValue.delete()
+          items: fbFieldDelete()
         }, { merge: true });
         return b2.commit();
       });
@@ -2022,8 +2082,11 @@ function startFirebaseSync(){
   FB.status = 'syncing';
   FB.msg = 'Menyinkronkan data...';
   updateSyncPills();
-  FB.db.collection(FB.collection).doc('settings').get().then(function(snap){
-    return (snap.exists ? pullAllFromFirebase() : Promise.resolve()).then(function(){
+  FB.db.collection(FB.collection).doc('settings').get().then(function(){
+    // Selalu pull: pada backend kosong pullAllFromFirebase tetap men-set
+    // FB.itemMode='items' untuk tiap slice per-unit — tanpa ini push slice
+    // item/object tidak pernah jalan (chicken-and-egg: settings belum ada).
+    return pullAllFromFirebase().then(function(){
       var dirty = Object.keys(FB.dirtySlices || {});
       if(dirty.length) return Promise.all(dirty.map(function(sl){ return pushSliceToFirebase(sl); }));
     });
@@ -2096,12 +2159,28 @@ function storeImageAnywhere(dataUrl, kind){
 function fetchImageDoc(docId){
   if(!FB.db || !docId) return Promise.resolve('');
   return FB.db.collection(FB.collection).doc(docId).get().then(function(snap){
-    return snap.exists ? String(snap.data().data || '') : '';
+    if(snap.exists) return String(snap.data().data || '');
+    // Mode RTDB: gambar lama masih di Firestore -> salin lazy ke RTDB.
+    if(!FB.legacyFs) return '';
+    return FB.legacyFs.collection(FB.collection).doc(docId).get().then(function(fsSnap){
+      if(!fsSnap.exists) return '';
+      var d = fsSnap.data() || {};
+      var dataUrl = String(d.data || '');
+      if(dataUrl){
+        fbImageCache[docId] = dataUrl;
+        FB.db.collection(FB.collection).doc(docId).set({
+          data: dataUrl, contentType: d.contentType || 'image/jpeg',
+          by: d.by || '', at: d.at || new Date().toISOString(), migratedFrom: 'firestore'
+        }).catch(function(){});
+      }
+      return dataUrl;
+    }).catch(function(){ return ''; });
   });
 }
 function deleteImageDoc(docId){
   if(!FB.db || !docId) return;
   FB.db.collection(FB.collection).doc(docId).delete().catch(function(){});
+  if(FB.legacyFs) FB.legacyFs.collection(FB.collection).doc(docId).delete().catch(function(){});
 }
 function deleteStoredImage(obj){
   if(!obj) return;
@@ -2151,10 +2230,162 @@ function openImageLightbox(src, caption){
   document.body.appendChild(lb);
 }
 
+/* ---------- Adapter Realtime Database (engine 'rtdb') ----------
+ * Meniru permukaan API Firestore yang dipakai aplikasi (collection/doc/get/
+ * set/delete/onSnapshot/where/limit/batch) di atas RTDB, sehingga seluruh
+ * logika sinkronisasi tidak berubah.
+ *
+ * Layout RTDB (root = FB.collection, mis. 'paguyuban_v2'):
+ *   <root>/<slice>                 -> dokumen induk (metaaja {v:2,...})
+ *   <root>/<sliceLainnya>          -> dokumen leaf (settings, public, img_*)
+ *   <root>/_u/<slice>/<sub>/<id>   -> dokumen unit (docs/items/participants/dst)
+ *   <root>/_img/<docId>            -> dokumen gambar cadangan (dataURL)
+ * Pemisahan '_u' membuat rules RTDB bisa membatasi per-slice tanpa bocor
+ * (rules RTDB tidak bisa filter per-dokumen pada query seperti Firestore).
+ */
+function fbSanitizeDeep(v){
+  if(v === undefined) return undefined;
+  if(v === null) return null;
+  if(typeof v !== 'object') return v;
+  if(v.__fbFieldDelete) return null;
+  if(Array.isArray(v)){
+    var arr = [];
+    for(var i = 0; i < v.length; i++){
+      var iv = fbSanitizeDeep(v[i]);
+      arr.push(iv === undefined ? null : iv);
+    }
+    return arr;
+  }
+  var o = {};
+  Object.keys(v).forEach(function(k){
+    var y = fbSanitizeDeep(v[k]);
+    if(y !== undefined) o[k] = y;
+  });
+  return o;
+}
+function createRtdbFacade(rtdb, rootName){
+  function refFor(rel){ return rtdb.ref(rel ? rootName + '/' + rel : rootName); }
+  function lastKey(rel){ var i = rel.lastIndexOf('/'); return i < 0 ? rel : rel.slice(i + 1); }
+  function docSnapOf(val, rel){
+    return {
+      id: lastKey(rel),
+      exists: val !== null && val !== undefined,
+      data: function(){ return val === undefined ? undefined : val; },
+      metadata: { hasPendingWrites: false }
+    };
+  }
+  function colSnapOf(val){
+    var isObj = !!val && typeof val === 'object' && !Array.isArray(val);
+    var keys = isObj ? Object.keys(val) : [];
+    var snap = {
+      empty: keys.length === 0,
+      exists: keys.length > 0,
+      metadata: { hasPendingWrites: false },
+      forEach: function(cb){ keys.forEach(function(k){ cb(docSnapOf(val[k], k)); }); }
+    };
+    return snap;
+  }
+  function queryObj(rel, st){
+    st = st || {};
+    function build(){
+      var q = refFor(rel);
+      if(st.field) q = q.orderByChild(st.field).equalTo(st.val);
+      else if(st.lim) q = q.orderByKey();
+      if(st.lim) q = q.limitToFirst(st.lim);
+      return q;
+    }
+    return {
+      get: function(){ return build().once('value').then(function(s){ return colSnapOf(s.val()); }); },
+      onSnapshot: function(cb){
+        var h = function(s){ cb(colSnapOf(s.val())); };
+        var q = build();
+        q.on('value', h);
+        return function(){ try{ q.off('value', h); }catch(e){} };
+      },
+      where: function(f, op, v){
+        if(op !== '==') return queryObj(rel, { field: st.field, val: st.val, lim: st.lim });
+        return queryObj(rel, { field: f, val: v, lim: st.lim });
+      },
+      limit: function(n){ return queryObj(rel, { field: st.field, val: st.val, lim: n }); }
+    };
+  }
+  function docRef(rel){
+    return {
+      __rel: rel,
+      get: function(){ return refFor(rel).once('value').then(function(s){ return docSnapOf(s.val(), rel); }); },
+      set: function(data, opts){
+        var clean = fbSanitizeDeep(data);
+        if(opts && opts.merge){
+          var upd = {};
+          Object.keys(clean || {}).forEach(function(k){ upd[k] = clean[k]; });
+          return refFor(rel).update(upd);
+        }
+        return refFor(rel).set(clean === undefined ? null : clean);
+      },
+      delete: function(){ return refFor(rel).remove(); },
+      onSnapshot: function(cb){
+        var h = function(s){ cb(docSnapOf(s.val(), rel)); };
+        var q = refFor(rel);
+        q.on('value', h);
+        return function(){ try{ q.off('value', h); }catch(e){} };
+      },
+      collection: function(sub){
+        // Dokumen tepat di bawah root collection ('users', 'roleIndex', dst)
+        // -> koleksi unit disimpan di '_u/<slice>/<sub>' agar rules terpisah.
+        if(rel.indexOf('/') < 0) return collectionRef('_u/' + rel + '/' + sub);
+        return collectionRef(rel + '/' + sub);
+      }
+    };
+  }
+  function collectionRef(rel){
+    return {
+      __rel: rel,
+      doc: function(id){
+        var name = String(id);
+        // Dokumen gambar cadangan dialihkan ke '_img/' — top-level wildcard
+        // tidak dipakai di rules agar tidak bentrok dengan slice resmi.
+        if(rel === '' && name.indexOf('img_') === 0) return docRef('_img/' + name);
+        return docRef(rel ? rel + '/' + name : name);
+      },
+      get: function(){ return queryObj(rel, {}).get(); },
+      onSnapshot: function(cb){ return queryObj(rel, {}).onSnapshot(cb); },
+      where: function(f, op, v){ return queryObj(rel, {}).where(f, op, v); },
+      limit: function(n){ return queryObj(rel, {}).limit(n); }
+    };
+  }
+  function batch(){
+    var ops = [];
+    return {
+      set: function(ref, data, opts){ ops.push({ kind: 'set', rel: ref.__rel, data: data, merge: !!(opts && opts.merge) }); },
+      delete: function(ref){ ops.push({ kind: 'del', rel: ref.__rel }); },
+      commit: function(){
+        var upd = {};
+        ops.forEach(function(op){
+          if(op.kind === 'del'){ upd[op.rel] = null; return; }
+          var clean = fbSanitizeDeep(op.data);
+          if(op.merge && clean && typeof clean === 'object' && !Array.isArray(clean)){
+            Object.keys(clean).forEach(function(k){ upd[op.rel + '/' + k] = clean[k]; });
+          } else {
+            upd[op.rel] = clean === undefined ? null : clean;
+          }
+        });
+        if(!Object.keys(upd).length) return Promise.resolve();
+        return refFor('').update(upd);
+      }
+    };
+  }
+  return {
+    collection: function(name){ return collectionRef(''); },
+    batch: batch
+  };
+}
 function connectFirebase(savedEntry){
   clearFbUnsubs();
   if(!savedEntry || !savedEntry.enabled || !savedEntry.config || !savedEntry.config.apiKey){
     FB.enabled = false;
+    FB.db = null;
+    FB.rtdb = null;
+    FB.legacyFs = null;
     FB.auth = null;
     FB.storage = null;
     FB.status = 'local';
@@ -2164,25 +2395,40 @@ function connectFirebase(savedEntry){
   }
   FB.cfg = savedEntry.config;
   FB.collection = savedEntry.collection || 'paguyuban_v2';
+  FB.engine = savedEntry.engine === 'rtdb' ? 'rtdb' : 'firestore';
   FB.enabled = true;
   FB.status = 'connecting';
   FB.msg = 'Menghubungkan Firebase...';
   updateSyncPills();
 
+  // Selalu muat kedua SDK database: mode rtdb tetap memuat firestore-compat
+  // sebagai legacyFs agar dokumen gambar (imgDoc) lama di Firestore bisa
+  // dibaca lalu disalin lazy ke RTDB.
   return loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js')
     .then(function(){ return loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js'); })
     .then(function(){ return loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js'); })
+    .then(function(){ return loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js'); })
     .then(function(){ return loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js'); })
     .then(function(){
       if(!window.firebase) throw new Error('SDK Firebase tidak tersedia.');
+      var appCfg = Object.assign({}, FB.cfg);
+      delete appCfg.engine;
+      if(!appCfg.databaseURL) delete appCfg.databaseURL;
       var app;
       if(firebase.apps && firebase.apps.length){
         var existing = firebase.apps.find(function(a){ return a.name === 'paguyubanApp'; });
-        app = existing || firebase.initializeApp(FB.cfg, 'paguyubanApp');
+        app = existing || firebase.initializeApp(appCfg, 'paguyubanApp');
       } else {
-        app = firebase.initializeApp(FB.cfg, 'paguyubanApp');
+        app = firebase.initializeApp(appCfg, 'paguyubanApp');
       }
-      FB.db = app.firestore();
+      if(FB.engine === 'rtdb'){
+        FB.rtdb = app.database();
+        FB.db = createRtdbFacade(FB.rtdb, FB.collection);
+        try{ FB.legacyFs = app.firestore(); }catch(e){ FB.legacyFs = null; }
+      } else {
+        FB.db = app.firestore();
+        FB.legacyFs = null;
+      }
       try{ FB.auth = app.auth(); }catch(e){ FB.auth = null; }
       try{ FB.storage = app.storage(); }catch(e){ FB.storage = null; }
       if(FB.auth && FB.auth.currentUser && !FB.auth.currentUser.isAnonymous){
@@ -2344,7 +2590,13 @@ var ROLE_PERMISSIONS = {
 };
 function allPermissionKeys(){ return PERMISSIONS.map(function(p){ return p.key; }); }
 ROLE_PERMISSIONS.superadmin = allPermissionKeys();
+function customRoleMap(){
+  var rbac = APP && APP.settings && APP.settings.rbac;
+  return (rbac && rbac.customRoles && typeof rbac.customRoles === 'object') ? rbac.customRoles : {};
+}
 function rolePerms(role){
+  var cr = customRoleMap()[role];
+  if(cr && Array.isArray(cr.perms)) return cr.perms.slice();
   var custom = APP && APP.settings && APP.settings.rbac && APP.settings.rbac.roles;
   var list = custom && Array.isArray(custom[role]) ? custom[role] : ROLE_PERMISSIONS[role];
   return Array.isArray(list) ? list.slice() : [];
@@ -2365,10 +2617,14 @@ function userPermSet(u){
 function hasPerm(p){ return !!(currentUser && userPermSet(currentUser).indexOf(p) >= 0); }
 function roleLabel(r){
   r = ROLE_LEGACY[r] || r;
+  var cr = customRoleMap()[r];
+  if(cr && cr.label) return cr.label;
   return (ROLES[r] && ROLES[r].label) || 'Member';
 }
 function roleDesc(r){
   r = ROLE_LEGACY[r] || r;
+  var cr = customRoleMap()[r];
+  if(cr && cr.desc) return cr.desc;
   return (ROLES[r] && ROLES[r].desc) || ROLES.member.desc;
 }
 var can = {
@@ -2404,11 +2660,14 @@ var can = {
 
 function userRoleOptions(selected){
   var keys = ['member', 'management', 'treasurer'];
+  var crm = customRoleMap();
+  if(can.isSuper()) Object.keys(crm).forEach(function(k){ keys.push(k); });
   if(can.isSuper()) keys.push('admin', 'superadmin');
   if(keys.indexOf(selected) < 0) keys.unshift(selected);
   return keys.map(function(r){
-    var info = ROLES[r] || { label: r };
-    var suffix = r === 'superadmin' ? ' (Level Tertinggi)' : r === 'admin' ? ' (Operator)' : '';
+    var cr = crm[r];
+    var info = ROLES[r] || (cr ? { label: cr.label || r } : { label: r });
+    var suffix = r === 'superadmin' ? ' (Level Tertinggi)' : r === 'admin' ? ' (Operator)' : cr ? ' (Kustom)' : '';
     return '<option value="' + r + '"' + (selected === r ? ' selected' : '') + '>' + esc(info.label) + esc(suffix) + '</option>';
   }).join('');
 }
@@ -2452,6 +2711,15 @@ function auditLogin(action, detail){
   try{ logAppAudit(action, detail); saveApp(['auditLog']); }catch(e){}
 }
 /* ---------- Role Index (untuk Firestore Security Rules) ---------- */
+function roleIndexPermsData(u){
+  var perms = userPermSet(u);
+  if(FB.engine !== 'rtdb') return perms;
+  // RTDB: array menjadi object ber-index numerik dan key tidak boleh mengandung
+  // '.', jadi simpan sebagai map {permission_dengan_underscore: true}.
+  var map = {};
+  perms.forEach(function(p){ map[String(p).replace(/\./g, '_')] = true; });
+  return map;
+}
 function roleIndexDocData(u){
   var anggotaId = '';
   if(u && u.silsilahId){
@@ -2461,7 +2729,7 @@ function roleIndexDocData(u){
   return {
     userId: u.id, username: u.username, nama: u.nama, role: u.role,
     active: u.active !== false, silsilahId: u.silsilahId || '', anggotaId: anggotaId,
-    perms: userPermSet(u), updatedAt: new Date().toISOString()
+    perms: roleIndexPermsData(u), updatedAt: new Date().toISOString()
   };
 }
 function roleIndexCol(){
@@ -2469,11 +2737,15 @@ function roleIndexCol(){
 }
 function syncRoleIndexUser(u){
   if(!FB.db || !FB.auth || !FB.auth.currentUser || FB.auth.currentUser.isAnonymous || !u) return Promise.resolve();
-  return roleIndexCol().doc(authEmailFor(u).toLowerCase()).set(roleIndexDocData(u)).catch(function(err){ console.warn('Gagal sinkron roleIndex:', err); });
+  return roleIndexCol().doc(roleIndexDocId(authEmailFor(u))).set(roleIndexDocData(u)).catch(function(err){ console.warn('Gagal sinkron roleIndex:', err); });
 }
 function deleteRoleIndexUser(u){
   if(!FB.db || !FB.auth || !FB.auth.currentUser || FB.auth.currentUser.isAnonymous || !u) return Promise.resolve();
-  return roleIndexCol().doc(authEmailFor(u).toLowerCase()).delete().catch(function(err){ console.warn('Gagal hapus roleIndex:', err); });
+  return roleIndexCol().doc(roleIndexDocId(authEmailFor(u))).delete().catch(function(err){ console.warn('Gagal hapus roleIndex:', err); });
+}
+function deleteRoleIndexEmail(email){
+  if(!FB.db || !email) return Promise.resolve();
+  return roleIndexCol().doc(roleIndexDocId(email)).delete().catch(function(err){ console.warn('Gagal hapus roleIndex lama:', err); });
 }
 var roleIndexSyncAllAt = 0;
 function syncAllRoleIndex(force){
@@ -2526,7 +2798,11 @@ function loginWith(username, password, done){
   var fail = function(msg){ loginFail(un); return done({ ok: false, msg: msg }); };
   var ok = function(){ loginOk(un); return done({ ok: true }); };
   var u = APP.users.find(function(x){ return x.username.toLowerCase() === un; });
-  if(!u){ auditLogin('login-gagal', 'Login gagal — username "' + un + '" tidak ditemukan.'); return fail('Username tidak ditemukan.'); }
+  if(!u){
+    auditLogin('login-gagal', 'Login gagal — username "' + un + '" tidak ditemukan.');
+    console.warn('[login] Username "' + un + '" tidak ada di APP.users. Tersedia:', (APP.users || []).map(function(x){ return x.username + ' (id:' + x.id + ', authKey:' + (x.authKey || '-') + ')'; }));
+    return fail('Username tidak ditemukan.');
+  }
   if(!canLogin(u)){ auditLogin('login-gagal', 'Login gagal — akun "' + un + '" belum diizinkan / tidak tertaut / sudah wafat.'); return fail('Akun belum diizinkan Admin, belum ditautkan ke orang yang masih hidup dalam silsilah, atau pemilik akun sudah wafat.'); }
   var pwHash = sha256(password || '');
   var finishLocal = function(){
@@ -2631,15 +2907,71 @@ function buildPublicDoc(){
       return { nama: k.nama, tema: k.tema || '', tanggal: k.tanggal || '', jamMulai: k.jamMulai || '', jamSelesai: k.jamSelesai || '', lokasi: k.lokasi || '', alamat: k.alamat || '', status: k.status || '' };
     });
   var silStats = null;
-  if(pv.silsilahPublik === 'limited'){
+  var silsilahGen1 = null;
+  var silsilahTree = null;
+  if(pv.silsilahPublik && pv.silsilahPublik !== 'private'){
     var alive = S.people.filter(function(p){ return !isDeceased(p); });
     silStats = { orang: S.people.length, masihHidup: alive.length, perkawinan: S.marriages.length };
+    silsilahTree = buildPubSilsilahTree();
+    // Generasi pertama (pendiri/puncak trah) beserta pasangan tanpa orang tua.
+    silsilahGen1 = roots().map(function(r){
+      var partners = sps(r).filter(function(s){ return !hasPar(s); });
+      return {
+        nama: r.nama, namaPanggilan: r.namaPanggilan || '', gender: r.gender || '',
+        tahun: yrs(r), meninggal: isDeceased(r),
+        pasangan: partners.map(function(s){
+          return { nama: s.nama, namaPanggilan: s.namaPanggilan || '', tahun: yrs(s), meninggal: isDeceased(s) };
+        })
+      };
+    });
   }
   return {
     updatedAt: new Date().toISOString(),
     namaPaguyuban: APP.settings.namaPaguyuban || DEFAULT_PAGUYUBAN_NAME,
-    privacy: pv, content: pc, pengurus: pengurus, kegiatan: kegiatan, silsilahStats: silStats
+    privacy: pv, content: pc, pengurus: pengurus, kegiatan: kegiatan,
+    silsilahStats: silStats, silsilahGen1: silsilahGen1, silsilahTree: silsilahTree
   };
+}
+// Subset silsilah untuk tamu: generasi 0 (akar trah + pasangan) dan generasi 1
+// (anak mereka) beserta seluruh pasangan gen 1 (mantu ikut, orang tuanya tidak).
+// Field gen/st dihitung dari data LENGKAP agar label generasi & status benar
+// walau sebagian leluhur tidak disertakan.
+function pubSafePerson(p){
+  return {
+    id: p.id, nama: p.nama || '', namaPanggilan: p.namaPanggilan || '', gender: p.gender || '',
+    lahir: p.lahir || '', wafat: p.wafat || '', ayahId: p.ayahId || '', ibuId: p.ibuId || '',
+    anakKe: p.anakKe || '', pekerjaan: p.pekerjaan || '', alamat: p.alamat || '', catatan: p.catatan || '',
+    pendiri: !!p.pendiri, angkat: !!p.angkat, gen: gen(p), st: status(p)
+  };
+}
+function buildPubSilsilahTree(){
+  if(!S.people || !S.people.length) return null;
+  computeTrah();
+  var inc = {}, order = [];
+  function add(p){ if(p && !inc[p.id]){ inc[p.id] = p; order.push(p); } }
+  var gen0 = {};
+  roots().forEach(function(r){
+    add(r); gen0[r.id] = 1;
+    sps(r).forEach(function(s){ add(s); });
+  });
+  var gen1 = {};
+  order.slice().forEach(function(p){
+    if(!gen0[p.id]) return;
+    kidsOf(p).forEach(function(c){
+      // Hanya anak yang punya minimal satu orang tua di generasi 0 —
+      // mencegah anak dari pasangan luar trah ikut terhitung.
+      if(inc[c.id] || gen1[c.id]) return;
+      if(c.ayahId && gen0[c.ayahId] || c.ibuId && gen0[c.ibuId]) gen1[c.id] = c;
+    });
+  });
+  Object.keys(gen1).forEach(function(id){
+    var c = gen1[id];
+    add(c);
+    sps(c).forEach(function(s){ add(s); });
+  });
+  var marrs = (S.marriages || []).filter(function(m){ return inc[m.a] && inc[m.b]; })
+    .map(function(m){ return { id: m.id, a: m.a, b: m.b, status: m.status || '' }; });
+  return { people: order.map(pubSafePerson), marriages: marrs };
 }
 function pushPublicDoc(){
   if(!FB.db) return Promise.resolve();
@@ -2693,12 +3025,26 @@ function renderPublik(){
           + (k.lokasi ? '<span>' + esc(k.lokasi) + '</span>' : '') + (k.alamat ? '<span>' + esc(k.alamat) + '</span>' : '') + '</div></div>';
       }).join('') + '</div></div>';
     }
-    if(d.silsilahStats && pv.silsilahPublik === 'limited'){
-      h += '<div class="panel"><h2>Silsilah Keluarga</h2><p>Data silsilah ditampilkan dalam mode terbatas untuk menjaga privasi anggota.</p>'
-        + '<div class="stats"><div class="kpi-card"><small>Total Tercatat</small><span>' + d.silsilahStats.org + '</span></div>'
-        + '<div class="kpi-card"><small>Masih Hidup</small><span>' + d.silsilahStats.masihHidup + '</span></div>'
-        + '<div class="kpi-card"><small>Perkawinan</small><span>' + d.silsilahStats.perkawinan + '</span></div></div>'
-        + '<p style="color:var(--mute);font-size:14px">Anggota terdaftar dapat melihat silsilah lengkap setelah login.</p></div>';
+    if(d.silsilahTree && pv.silsilahPublik !== 'private'){
+      h += '<div class="panel pub-tree"><h2>Silsilah Keluarga</h2>'
+        + '<p class="hint" style="margin:0 0 10px">Bagan ditampilkan hingga Generasi 1 beserta pasangan — generasi berikutnya tidak ditampilkan. Anggota terdaftar dapat melihat silsilah lengkap setelah login.</p>'
+        + pubTreeHTML(d.silsilahTree)
+        + (d.silsilahStats ? '<p style="color:var(--mute);font-size:14px;margin-top:8px">Total tercatat: ' + d.silsilahStats.orang + ' orang · ' + d.silsilahStats.masihHidup + ' masih hidup · ' + d.silsilahStats.perkawinan + ' perkawinan.</p>' : '')
+        + '</div>';
+    } else if(d.silsilahGen1 && pv.silsilahPublik !== 'private'){
+      h += '<div class="panel"><h2>Silsilah Keluarga — Generasi Pertama</h2>'
+        + '<div class="list-cards">' + d.silsilahGen1.map(function(g){
+          var nm = g.namaPanggilan ? esc(g.nama) + ' (' + esc(g.namaPanggilan) + ')' : esc(g.nama || '');
+          var pas = (g.pasangan || []).map(function(s){
+            var sn = s.namaPanggilan ? esc(s.nama) + ' (' + esc(s.namaPanggilan) + ')' : esc(s.nama || '');
+            return sn + (s.tahun ? ' <small style="color:var(--mute)">' + esc(s.tahun) + '</small>' : '');
+          }).join('; ');
+          return '<div class="item-box"><h3>' + nm + (g.meninggal ? ' <small style="color:var(--mute)">(alm.)</small>' : '') + '</h3>'
+            + '<div class="meta-line">' + (g.tahun ? '<span>' + esc(g.tahun) + '</span>' : '')
+            + (pas ? '<span>Pasangan: ' + pas + '</span>' : '') + '</div></div>';
+        }).join('') + '</div>'
+        + (d.silsilahStats ? '<p style="color:var(--mute);font-size:14px;margin-top:8px">Total tercatat: ' + d.silsilahStats.orang + ' orang · ' + d.silsilahStats.masihHidup + ' masih hidup · ' + d.silsilahStats.perkawinan + ' perkawinan. Anggota terdaftar dapat melihat silsilah lengkap setelah login.</p>' : '')
+        + '</div>';
     }
     if(pc.kontak && pv.infoUmum !== false) h += '<div class="panel"><h2>Kontak &amp; Informasi</h2><p style="white-space:pre-line">' + esc(pc.kontak) + '</p></div>';
   }
@@ -2706,6 +3052,121 @@ function renderPublik(){
   fetchPublicDoc().then(function(remote){
     if(remote && guestMode){ PUB_DATA = remote; renderPublik(); }
   });
+}
+/* ---------- Pohon silsilah versi tamu (subset gen 0–1 + pasangan) ---------- */
+// Mereplika unit()/card()/link() anggota tetapi membaca dari doc publik
+// (bukan S global), tanpa collapse/search — kartu dirender sebagai <div>
+// agar tidak memunculkan dialog detail anggota.
+function pubTreeCtx(tree){
+  var people = tree.people || [];
+  var marrs = tree.marriages || [];
+  var byId = {}, pos = {};
+  people.forEach(function(p, i){ byId[p.id] = p; pos[p.id] = i; });
+  function spousesOf(p){
+    return marrs.filter(function(m){ return m.a === p.id || m.b === p.id; })
+      .map(function(m){ return { p: byId[m.a === p.id ? m.b : m.a], m: m }; })
+      .filter(function(x){ return x.p; });
+  }
+  function pubByBirth(a, b){
+    var ka = parseInt(a.anakKe, 10) || 9999, kb = parseInt(b.anakKe, 10) || 9999;
+    if(ka !== kb) return ka - kb;
+    var x = a.lahir || '9999', y = b.lahir || '9999';
+    if(x !== y) return x < y ? -1 : 1;
+    return (pos[a.id] || 0) - (pos[b.id] || 0);
+  }
+  function kidsOfP(p){
+    var ids = [p.id].concat(spousesOf(p).map(function(x){ return x.p.id; }));
+    return people.filter(function(c){
+      return c.id !== p.id && ids.indexOf(c.id) < 0 && (ids.indexOf(c.ayahId) > -1 || ids.indexOf(c.ibuId) > -1);
+    }).sort(pubByBirth);
+  }
+  return { byId: byId, spouses: spousesOf, kids: kidsOfP, byBirth: pubByBirth, pos: pos };
+}
+// Setara isRoot() tetapi bekerja pada subset doc publik (tanpa S global),
+// agar pohon tamu tetap tampil di perangkat yang tidak punya data lokal.
+function pubIsRoot(p, ctx){
+  function hp(x){ return !!(ctx.byId[x.ayahId] || ctx.byId[x.ibuId]); }
+  if(hp(p)) return false;
+  var s = ctx.spouses(p).map(function(x){ return x.p; });
+  if(s.some(hp)) return false;
+  var comp = [p].concat(s.filter(function(x){ return !hp(x); }));
+  comp.sort(function(a, b){ return (a.gender === 'L' ? 0 : 1) - (b.gender === 'L' ? 0 : 1) || (ctx.pos[a.id] || 0) - (ctx.pos[b.id] || 0); });
+  return comp[0] === p;
+}
+function pubCard(p, tags){
+  var deceased = isDeceased(p);
+  var cls = 'card ' + (p.gender === 'L' ? 'L' : 'P') + ' s-' + (p.st || 'luar') + (deceased ? ' dead' : '');
+  var pills = (tags || []).map(function(t){ return '<span class="pill ' + t[0] + '">' + esc(t[1]) + '</span>'; }).join('');
+  var akTxt = p.anakKe ? 'Anak ke-' + p.anakKe + ' &middot; ' : '';
+  var nm = deceased ? '<span class="alm">' + (p.gender === 'L' ? 'Alm.' : 'Almh.') + '</span> ' : '';
+  return '<div class="' + cls + '"><span class="st">' + esc(ST[p.st] || p.st || '') + '</span>'
+    + '<span class="av">' + esc((p.nama || '?').trim().charAt(0).toUpperCase()) + '</span>'
+    + '<span class="t"><span class="nm">' + nm + esc(p.nama || '') + '</span>'
+    + '<span class="yr">' + akTxt + esc(yrs(p)) + '</span>' + pills + '</span></div>';
+}
+// Setara gtag() tetapi membaca gen yang sudah tersimpan di doc publik.
+function pubGtag(s, head){
+  var a = s && s.gen, b = head && head.gen;
+  return (a != null && b != null && a !== b) ? [['g', a === 0 ? 'Generasi 0' : 'Generasi ke-' + a]] : [];
+}
+function pubLink(m, ctx){
+  var ga = (ctx.byId[m.a] || {}).gen, gb = (ctx.byId[m.b] || {}).gen;
+  var d = Math.abs((ga || 0) - (gb || 0));
+  if(d) return '<span class="link x" title="Menikah lintas generasi (selisih ' + d + ' generasi)"><i></i><em>&#8645; ' + d + ' gen</em><i></i></span>';
+  if(m.status === 'cerai') return '<span class="link off" title="Bercerai"><i></i><b>&#128148;</b><i></i></span>';
+  return '<span class="link" aria-hidden="true"><i></i><b>&#10084;</b><i></i></span>';
+}
+function pubUnit(p, ctx, seen){
+  if(seen[p.id]) return '';
+  seen[p.id] = 1;
+  var ss = ctx.spouses(p), ks = ctx.kids(p);
+  function kidLi(c){ return pubUnit(c, ctx, seen); }
+  if(ss.length > 1){
+    var groups = ss.map(function(){ return []; }), direct = [];
+    ks.forEach(function(c){
+      var gi = -1;
+      ss.some(function(x, i){ if(c.ayahId === x.p.id || c.ibuId === x.p.id){ gi = i; return true; } return false; });
+      if(gi < 0) direct.push(c); else groups[gi].push(c);
+    });
+    var anchor = function(key, cardHtml, color){
+      return '<div class="anchor" data-a="' + key + '"' + (color ? ' style="--wc:' + color + '"' : '') + '>' + cardHtml + '</div>';
+    };
+    var grp = function(key, arr, ln){
+      if(!arr.length) return '';
+      return '<div class="pg" data-g="' + key + '" data-c="' + (ln || '') + '"><ul>' + arr.map(kidLi).join('') + '</ul></div>';
+    };
+    var row = anchor(p.id, pubCard(p), ''), gr = grp(p.id, direct, '');
+    ss.forEach(function(x, i){
+      var key = p.id + ':' + x.p.id, col2 = WC[i % WC.length];
+      var tags = [['k', istri(p, i) + (x.m.status === 'cerai' ? ' · cerai' : '')]].concat(pubGtag(x.p, p));
+      row += pubLink(x.m, ctx) + anchor(key, pubCard(x.p, tags), col2);
+      gr += grp(key, groups[i], col2);
+    });
+    return '<li class="poly"><div class="prow2">' + row + '</div>' + (gr ? '<div class="pgroups">' + gr + '</div>' : '') + '</li>';
+  }
+  var parts;
+  if(ss.length === 1){
+    var x = ss[0], a = p, b = x.p;
+    if(p.gender === 'P' && x.p.gender === 'L'){ a = x.p; b = p; }
+    var gt = pubGtag(x.p, p);
+    parts = (a === p ? pubCard(a) : pubCard(a, gt)) + pubLink(x.m, ctx) + (b === p ? pubCard(b) : pubCard(b, gt));
+  } else {
+    parts = pubCard(p);
+  }
+  return '<li><div class="unit">' + parts + '</div>' + (ks.length ? '<ul>' + ks.map(kidLi).join('') + '</ul>' : '') + '</li>';
+}
+function pubTreeHTML(tree){
+  var people = tree.people || [];
+  if(!people.length) return '';
+  var ctx = pubTreeCtx(tree);
+  var seen = {};
+  // Root = orang tanpa orang tua dalam subset yang menjadi primer pasangannya
+  // (setara isRoot() versi anggota). Tanpa filter gen: pasangan in-law yang
+  // orang tuanya tidak ikut subset tetap bisa menjangkar pasanganannya.
+  var rs = people.filter(function(p){ return pubIsRoot(p, ctx); }).sort(ctx.byBirth);
+  if(!rs.length) return '';
+  var h = rs.map(function(r){ return pubUnit(r, ctx, seen); }).join('');
+  return '<div class="canvas"><div class="tree"><ul>' + h + '</ul></div></div>';
 }
 
 function navigate(page){
@@ -3957,7 +4418,7 @@ var AUDIT_LABELS = {
   'anj-laporan': 'Laporan anjangsana disimpan',
   'login': 'Login berhasil', 'logout': 'Logout', 'login-gagal': 'Login gagal',
   'approval-ajukan': 'Pengajuan perubahan', 'approval-setuju': 'Persetujuan disetujui', 'approval-tolak': 'Persetujuan ditolak',
-  'role-ubah': 'Role/permission diubah', 'privasi-ubah': 'Pengaturan privasi diubah',
+  'role-ubah': 'Role/permission diubah', 'role-tambah': 'Role kustom dibuat', 'role-hapus': 'Role kustom dihapus', 'privasi-ubah': 'Pengaturan privasi diubah',
   'silsilah-tambah': 'Silsilah: data ditambahkan', 'silsilah-ubah': 'Silsilah: data diubah',
   'silsilah-hapus': 'Silsilah: data dihapus', 'silsilah-pulih': 'Silsilah: data dipulihkan',
   'silsilah-wipe': 'Silsilah: data dikosongkan'
@@ -4170,9 +4631,32 @@ function renderManRoles(){
       + (isSuper ? '' : '<div style="margin-top:10px;display:flex;gap:8px"><button class="btn sm" data-act="roleperm-save" data-key="' + esc(role) + '">Simpan Role ' + esc(ROLES[role].label) + '</button>' + (isCustom ? '<button class="btn sm" data-act="roleperm-reset" data-key="' + esc(role) + '">Kembalikan ke Bawaan</button>' : '') + '</div>')
       + '</details>';
   }).join('');
+  var crm = customRoleMap();
+  var customSections = Object.keys(crm).map(function(key){
+    var def = crm[key] || {};
+    var current = rolePerms(key);
+    var boxes = PERMISSIONS.map(function(p){
+      var on = current.indexOf(p.key) >= 0;
+      return '<label class="chk" style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" class="roleperm-cb" data-role="' + esc(key) + '" data-perm="' + esc(p.key) + '"' + (on ? ' checked' : '') + '>' + esc(p.label) + '</label>';
+    }).join('');
+    return '<details class="panel" style="margin-bottom:10px"><summary style="cursor:pointer;list-style:none"><h2 style="margin:0;display:inline">' + esc(def.label || key) + '</h2> <span class="tag-pill">Role kustom · ' + current.length + ' permission</span></summary>'
+      + '<div class="row2" style="margin:10px 0 4px">'
+      + '<div class="fld"><label>Nama Role</label><input id="cr_label_' + esc(key) + '" value="' + esc(def.label || '') + '"></div>'
+      + '<div class="fld"><label>Keterangan</label><input id="cr_desc_' + esc(key) + '" value="' + esc(def.desc || '') + '" placeholder="opsional"></div></div>'
+      + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px">' + boxes + '</div>'
+      + '<div style="margin-top:10px;display:flex;gap:8px"><button class="btn sm" data-act="roleperm-save" data-key="' + esc(key) + '">Simpan Role ' + esc(def.label || key) + '</button><button class="btn sm" data-act="rolecustom-del" data-key="' + esc(key) + '">Hapus Role</button></div>'
+      + '</details>';
+  }).join('');
   return '<div class="panel">'
     + '  <div class="panel-head"><div><h2>Role &amp; Permission</h2><p style="margin:0;color:var(--mute);font-size:14px">Atur permission per role tanpa mengubah kode. Perubahan berlaku untuk semua pengguna dengan role tersebut pada login/refresh berikutnya.</p></div></div>'
     + roleSections
+    + customSections
+    + '<div class="panel" style="margin-bottom:10px"><h2>Buat Role Kustom</h2>'
+    + '<p style="color:var(--mute);font-size:13px;margin:4px 0 10px">Level akses tambahan di luar role bawaan — mis. Penasihat, Sekretaris, atau Bendahara Khusus. Setelah dibuat, atur permission-nya lalu tetapkan ke akun di menu Kelola Akun (khusus Super Admin).</p>'
+    + '<div class="row2"><div class="fld"><label for="crc_label">Nama Role *</label><input id="crc_label" placeholder="mis. Penasihat"></div>'
+    + '<div class="fld"><label for="crc_desc">Keterangan (opsional)</label><input id="crc_desc" placeholder="mis. Member penasihat tanpa akses keuangan"></div></div>'
+    + '<button class="btn pri" data-act="rolecustom-add">+ Buat Role</button>'
+    + '</div>'
     + '</div>';
 }
 function renderManPrivasi(){
@@ -4182,7 +4666,7 @@ function renderManPrivasi(){
   var ck = function(key, label){
     return '<label class="chk" style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="pv_' + key + '"' + (pv[key] ? ' checked' : '') + '>' + esc(label) + '</label>';
   };
-  var silOpts = [['public','Publik — semua pengunjung'],['limited','Terbatas — hanya statistik, tanpa nama'],['private','Privat — hanya anggota login']];
+  var silOpts = [['public','Publik — tamu lihat generasi pertama'],['limited','Terbatas — tamu lihat generasi pertama'],['private','Privat — hanya anggota login']];
   return '<div class="panel">'
     + '  <div class="panel-head"><div><h2>Privasi Publik &amp; Konten Situs</h2><p style="margin:0;color:var(--mute);font-size:14px">Atur informasi yang boleh dilihat pengunjung tanpa login, serta konten halaman profil publik. Data pribadi &amp; keuangan tidak pernah ikut terbuka.</p></div>'
     + '  <span class="tag-pill">Halaman publik: ' + (pv.infoUmum ? 'Aktif' : 'Nonaktif') + '</span></div>'
@@ -4226,7 +4710,7 @@ function renderManFirebase(){
   }).join('');
 
   return '<div class="panel">'
-    + '  <div class="panel-head"><div><h2>Koneksi Database Firebase (Cloud Firestore)</h2><p style="margin:0;color:var(--mute);font-size:14px">Hubungkan aplikasi ke Firebase Firestore agar data silsilah, anggota, iuran &amp; arisan tersinkron online antar perangkat.</p></div>'
+    + '  <div class="panel-head"><div><h2>Koneksi Database Firebase</h2><p style="margin:0;color:var(--mute);font-size:14px">Hubungkan aplikasi ke Firebase (Firestore atau Realtime Database) agar data silsilah, anggota, iuran &amp; arisan tersinkron online antar perangkat.</p></div>'
     + '  <span class="' + ($('#cloudPill') ? $('#cloudPill').className : 'sync-pill') + '"><span class="sync-dot"></span> ' + esc(FB.msg) + '</span></div>'
     + (!can.editPengaturan() ? '<div class="info-banner warn">Hanya Admin yang dapat mengubah konfigurasi Firebase.</div>' : '')
     + '  <form id="fbForm">'
@@ -4253,6 +4737,7 @@ function renderManFirebase(){
     + '    <li>Tambahkan aplikasi Web (ikon <code>&lt;/&gt;</code>) lalu salin objek <code>firebaseConfig</code>.</li>'
     + '    <li>Buka menu <b>Build &rarr; Firestore Database &rarr; Create database</b> (pilih mode Test / sesuaikan Rules).</li>'
     + '    <li>Tempel <code>firebaseConfig</code> di kolom atas, lalu klik <b>Simpan &amp; Hubungkan Firebase</b>, kemudian klik <b>Unggah Data Lokal ke Firebase</b> untuk pengisian awal.</li>'
+    + '    <li><b>Mode Realtime Database (RTDB)</b> — tanpa kuota harian: tambahkan <code>"engine": "rtdb"</code> dan <code>"databaseURL": "https://&lt;proyek&gt;-default-rtdb.&lt;region&gt;.firebasedatabase.app"</code> ke dalam JSON config, buat instance Realtime Database di Firebase Console, lalu publish <code>database.rules.json</code> (bukan firestore.rules) di menu Realtime Database &rarr; Rules.</li>'
     + '    <li>Jika ingin di-host online untuk semua anggota, salin kode konfigurasi di bawah ini ke variabel <code>DEFAULT_FIREBASE_CONFIG</code> di file HTML lalu deploy ke <b>Firebase Hosting</b>.</li>'
     + '  </ol>'
     + '  <div class="code-box">' + esc('rules_version = \'2\';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /{document=**} {\n      allow read, write: if request.auth != null;\n    }\n  }\n}') + '</div>'
@@ -4295,6 +4780,25 @@ function applyBackupRestore(){
   closeDlg();
   showAuthOrApp();
 }
+function resetAllAppData(){
+  // Hapus semua data domain & akun non-superadmin; sisakan settings, aturan,
+  // dan akun superadmin. Hasil langsung di-push ke Firebase oleh saveApp().
+  var removedUsers = (APP.users || []).filter(function(u){ return u && u.role !== 'superadmin'; });
+  APP.users = (APP.users || []).filter(function(u){ return u && u.role === 'superadmin'; });
+  if(currentUser && APP.users.every(function(u){ return u.id !== currentUser.id; })) APP.users.push(currentUser);
+  APP.anggota = []; APP.iuranPayments = []; APP.kasPengeluaran = [];
+  APP.financialTransactions = []; APP.kegiatanTriwulan = []; APP.anjangsana = [];
+  APP.auditLog = []; APP.changeRequests = [];
+  if(APP.silsilah){ APP.silsilah.people = []; APP.silsilah.marriages = []; APP.silsilah.auditLog = []; }
+  if(APP.arisan){
+    APP.arisan.participants = []; APP.arisan.schedule = []; APP.arisan.changeLog = [];
+    APP.arisan.drawn = false; APP.arisan.drawnAt = ''; APP.arisan.drawnBy = '';
+  }
+  removedUsers.forEach(function(u){ try{ deleteRoleIndexUser(u); }catch(e){} });
+  saveApp();
+  closeDlg();
+  showAuthOrApp();
+}
 function renderManCadangan(){
   var meta = loadBackupMeta();
   var metaTime = meta && meta.at ? new Date(meta.at).getTime() : 0;
@@ -4310,8 +4814,10 @@ function renderManCadangan(){
     + '    <button class="btn pri" data-act="backup-download">Unduh Cadangan JSON</button>'
     + '    <label class="btn" for="backupFile" style="cursor:pointer">Pulihkan dari File Cadangan</label>'
     + '    <input type="file" id="backupFile" accept=".json,application/json" style="display:none">'
+    + '    <button class="btn danger" data-act="backup-reset">Reset Semua Data</button>'
     + '  </div>'
     + '  <p style="color:var(--mute);font-size:13px;margin-top:12px">Pulihkan akan menimpa <b>seluruh data saat ini</b> dengan isi file cadangan, lalu hasilnya dikirim ke Firebase. Pastikan file cadangan dibuat dari aplikasi yang sama.</p>'
+    + '  <p style="color:var(--mute);font-size:13px;margin-top:6px"><b>Reset Semua Data</b> menghapus seluruh anggota, silsilah, iuran, kas, arisan &amp; akun non-superadmin secara permanen (lokal maupun Firebase). Yang tersisa hanya akun Super Admin, pengaturan, dan aturan.</p>'
     + '</div>';
 }
 
@@ -5888,7 +6394,7 @@ function modalUser(id){
     + '  </div>'
     + '  <div class="fld"><label for="us_person">Orang dalam Silsilah</label><select id="us_person">' + personOptions + '</select><small style="color:var(--mute)">Wajib untuk akun non-Admin. Semua orang hidup dapat dipilih, termasuk Trah, Mantu, Angkat, dan Luar trah. Satu orang hanya dapat ditautkan ke satu akun; akun Admin awal boleh tetap tanpa tautan.</small></div>'
     + '  <div class="fld"><label for="us_nama">Nama Akun *</label><input id="us_nama" required value="' + esc(d.nama) + '"></div>'
-    + '  <div class="fld"><label for="us_pw">' + (u ? 'Password Baru (kosongkan jika tidak diganti)' : 'Password Pengurus/Bendahara/Admin') + '</label><input id="us_pw" type="password" placeholder="Anggota otomatis: 12345678; Pengurus/Bendahara/Admin: minimal 4 karakter"></div>'
+    + '  <div class="fld"><label for="us_pw">' + (u ? 'Password Baru (kosongkan jika tidak diganti)' : 'Password Pengurus/Bendahara/Admin') + '</label><div class="pw-wrap"><input id="us_pw" type="password" placeholder="Anggota otomatis: 12345678; Pengurus/Bendahara/Admin: minimal 4 karakter"><button type="button" class="pw-toggle">Lihat</button></div></div>'
     + '  <div class="fld chk"><input type="checkbox" id="us_act"' + (d.active !== false ? ' checked' : '') + (u && u.id === currentUser.id ? ' disabled' : '') + '><label for="us_act">Izinkan pengguna ini login</label></div>'
     + '  <div class="info-banner">Akun Anggota baru otomatis memakai password awal 12345678 dan wajib menggantinya saat login pertama. Untuk akun Pengurus/Bendahara/Admin, isi password sendiri. Bendahara dapat mencatat transaksi kas dan dana sosial. Hilangkan centang untuk menolak akses login.</div>'
     + '  <div class="err" id="usErr"></div>'
@@ -5918,9 +6424,9 @@ function modalOwnPassword(required){
   var force = !!required;
   openDlg('<div class="dh"><div><h2>' + (force ? 'Ganti Password Awal' : 'Ganti Password') + '</h2><p>' + esc(passwordGreeting()) + '</p><p>' + (force ? 'Untuk melanjutkan, ganti passwordmu dulu ya.' : 'Gunakan password pribadi yang tidak mudah ditebak.') + '</p></div>' + (force ? '' : '<button class="x" data-close>&times;</button>') + '</div>'
     + '<form id="passwordForm" class="db" autocomplete="off">'
-    + '  <div class="fld"><label for="pw_current">Password saat ini *</label><input id="pw_current" type="password" required autocomplete="current-password"></div>'
-    + '  <div class="fld"><label for="pw_new">Password baru *</label><input id="pw_new" type="password" required minlength="8" autocomplete="new-password" placeholder="Minimal 8 karakter"></div>'
-    + '  <div class="fld"><label for="pw_confirm">Ulangi password baru *</label><input id="pw_confirm" type="password" required minlength="8" autocomplete="new-password"></div>'
+    + '  <div class="fld"><label for="pw_current">Password saat ini *</label><div class="pw-wrap"><input id="pw_current" type="password" required autocomplete="current-password"><button type="button" class="pw-toggle">Lihat</button></div></div>'
+    + '  <div class="fld"><label for="pw_new">Password baru *</label><div class="pw-wrap"><input id="pw_new" type="password" required minlength="8" autocomplete="new-password" placeholder="Minimal 8 karakter"><button type="button" class="pw-toggle">Lihat</button></div></div>'
+    + '  <div class="fld"><label for="pw_confirm">Ulangi password baru *</label><div class="pw-wrap"><input id="pw_confirm" type="password" required minlength="8" autocomplete="new-password"><button type="button" class="pw-toggle">Lihat</button></div></div>'
     + '  <div class="err" id="pwErr"></div>'
     + '</form>'
     + '<div class="df">' + (force ? '<button class="btn" data-act="cancel-required-password">Batal (Keluar)</button>' : '<button class="btn" data-close>Batal</button>') + '<button class="btn pri" type="submit" form="passwordForm">Simpan Password</button></div>');
@@ -6020,6 +6526,16 @@ $('#togglePw').addEventListener('click', function(){
   inp.type = show ? 'text' : 'password';
   this.textContent = show ? 'Tutup' : 'Lihat';
 });
+// Toggle "Lihat" generik untuk field password di dialog dinamis (ganti password, dll)
+document.addEventListener('click', function(e){
+  var b = e.target && e.target.closest ? e.target.closest('.pw-toggle') : null;
+  if(!b || b.id === 'togglePw') return;
+  var inp = b.parentElement ? b.parentElement.querySelector('input') : null;
+  if(!inp) return;
+  var show = inp.type === 'password';
+  inp.type = show ? 'text' : 'password';
+  b.textContent = show ? 'Tutup' : 'Lihat';
+});
 $('#btnGuest').addEventListener('click', function(){
   guestMode = true;
   PUB_DATA = null;
@@ -6061,8 +6577,8 @@ document.addEventListener('submit', function(e){
     if(newPass !== $('#pw_confirm').value){ $('#pwErr').textContent = 'Ulangan password baru tidak sama.'; return; }
     var account = APP.users.find(function(u){ return u.id === currentUser.id; });
     if(!account) return logout();
+    var oldAuthEmail = authEmailFor(account).toLowerCase();
     account.passHash = sha256(newPass);
-    rotateAuthKey(account);
     account.passwordChangeRequired = false;
     account.memberDefaultPasswordVersion = MEMBER_DEFAULT_PASSWORD_VERSION;
     account.passwordChangedAt = new Date().toISOString();
@@ -6070,6 +6586,26 @@ document.addEventListener('submit', function(e){
     saveApp(['users']);
     closeDlg();
     showAuthOrApp();
+    // Utamakan update password Firebase Auth langsung agar email Auth (dan
+    // doc roleIndex) tetap stabil. Bila tidak memungkinkan, rotasi authKey
+    // seperti biasa lalu bersihkan doc roleIndex email lama.
+    var fbPwUpdate = (FB.auth && FB.auth.currentUser && !FB.auth.currentUser.isAnonymous && FB.auth.currentUser.email)
+      ? FB.auth.currentUser.reauthenticateWithCredential(
+          firebase.auth.EmailAuthProvider.credential(FB.auth.currentUser.email, currentPass))
+        .then(function(){ return FB.auth.currentUser.updatePassword(newPass); })
+        .then(function(){ return true; })
+        .catch(function(err){ console.warn('Gagal memperbarui password Firebase Auth:', err); return false; })
+      : Promise.resolve(false);
+    fbPwUpdate.then(function(ok){
+      if(ok) return;
+      var acc = APP.users.find(function(x){ return x.id === account.id; }) || account;
+      rotateAuthKey(acc);
+      if(authEmailFor(acc).toLowerCase() === oldAuthEmail) return;
+      if(currentUser && currentUser.id === acc.id) currentUser = acc;
+      saveApp(['users']);
+      deleteRoleIndexEmail(oldAuthEmail);
+      syncRoleIndexUser(acc);
+    });
     return;
   } else if(e.target.id === 'settingsForm'){
     if(!can.editPengaturan()) return;
@@ -6301,7 +6837,9 @@ document.addEventListener('submit', function(e){
     try{
       var cfg = parseFirebaseConfigInput($('#fb_cfg').value);
       var col = ($('#fb_col').value || 'paguyuban_v2').trim();
-      var entry = { enabled: true, collection: col, config: cfg };
+      var engine = cfg.engine === 'rtdb' ? 'rtdb' : 'firestore';
+      delete cfg.engine;
+      var entry = { enabled: true, collection: col, config: cfg, engine: engine };
       localStorage.setItem(FB_CFG_KEY, JSON.stringify(entry));
       $('#fbErr').style.color = 'var(--acc)';
       $('#fbErr').textContent = 'Menghubungkan ke Firebase...';
@@ -6310,7 +6848,7 @@ document.addEventListener('submit', function(e){
         var el = $('#fbErr');
         if(el){
           el.style.color = ok ? 'var(--ok)' : 'var(--danger)';
-          el.textContent = ok ? 'Berhasil terhubung ke Cloud Firestore!' : 'Gagal terhubung. Periksa koneksi internet, firebaseConfig, atau Firestore Rules.';
+          el.textContent = ok ? ('Berhasil terhubung ke Firebase (' + (entry.engine === 'rtdb' ? 'Realtime Database' : 'Cloud Firestore') + ')!') : 'Gagal terhubung. Periksa koneksi internet, firebaseConfig, atau Security Rules.';
         }
       });
     }catch(err){
@@ -6702,11 +7240,50 @@ document.addEventListener('click', function(e){
     if(act === 'roleperm-save'){
       if(!hasPerm('roles.manage')) return;
       var roleKey = D.key;
-      if(!ROLES[roleKey] || roleKey === 'superadmin') return;
+      var isCustomRole = !!customRoleMap()[roleKey];
+      if((!ROLES[roleKey] && !isCustomRole) || roleKey === 'superadmin') return;
       var selPerms = [];
       $$('.roleperm-cb[data-role="' + roleKey + '"]').forEach(function(cb){ if(cb.checked) selPerms.push(cb.dataset.perm); });
-      APP.settings.rbac.roles[roleKey] = selPerms;
+      if(isCustomRole){
+        APP.settings.rbac.customRoles[roleKey].perms = selPerms;
+        var lbI = $('#cr_label_' + roleKey), dsI = $('#cr_desc_' + roleKey);
+        if(lbI && lbI.value.trim()) APP.settings.rbac.customRoles[roleKey].label = lbI.value.trim();
+        if(dsI) APP.settings.rbac.customRoles[roleKey].desc = dsI.value.trim();
+      } else {
+        APP.settings.rbac.roles[roleKey] = selPerms;
+      }
       logAppAudit('role-ubah', 'Permission role ' + roleLabel(roleKey) + ' disimpan (' + selPerms.length + ' permission)');
+      saveApp(['settings', 'auditLog']);
+      syncAllRoleIndex(true);
+      renderManajemen(); return;
+    }
+    if(act === 'rolecustom-add'){
+      if(!hasPerm('roles.manage')) return;
+      var crcLabel = ($('#crc_label') || {}).value ? $('#crc_label').value.trim() : '';
+      var crcDesc = ($('#crc_desc') || {}).value ? $('#crc_desc').value.trim() : '';
+      if(!crcLabel){ var ce = $('#crc_label'); if(ce) ce.focus(); return; }
+      var slug = crcLabel.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'role';
+      var crm2 = APP.settings.rbac.customRoles;
+      var newKey = 'x_' + slug, n = 2;
+      while(crm2[newKey]){ newKey = 'x_' + slug + '_' + (n++); }
+      crm2[newKey] = { label: crcLabel, desc: crcDesc, perms: [] };
+      logAppAudit('role-tambah', 'Role kustom dibuat: ' + crcLabel + ' (' + newKey + ')');
+      saveApp(['settings', 'auditLog']);
+      syncAllRoleIndex(true);
+      renderManajemen(); return;
+    }
+    if(act === 'rolecustom-del'){
+      if(!hasPerm('roles.manage')) return;
+      var dk = D.key;
+      var crmDel = customRoleMap();
+      if(!crmDel[dk]) return;
+      if(!t.dataset.sure){
+        t.dataset.sure = '1'; t.textContent = 'Yakin? Klik lagi'; return;
+      }
+      var usedBy = (APP.users || []).filter(function(u){ return u && u.role === dk; }).length;
+      var delLabel = crmDel[dk].label || dk;
+      delete crmDel[dk];
+      logAppAudit('role-hapus', 'Role kustom dihapus: ' + delLabel + (usedBy ? ' (' + usedBy + ' akun akan kembali ke Member)' : ''));
       saveApp(['settings', 'auditLog']);
       syncAllRoleIndex(true);
       renderManajemen(); return;
@@ -6725,13 +7302,20 @@ document.addEventListener('click', function(e){
       var uname = $('#us_user').value.trim();
       var upw = $('#us_pw').value;
       if(!uname){ $('#usErr').textContent = 'Username wajib diisi.'; return; }
+      // Ganti password akun sendiri lewat form ini akan me-rotate authKey
+      // tanpa bisa memperbarui password Firebase Auth -> roleIndex akun
+      // privileged bisa yatim dan semua tulisan Firestore ditolak.
+      // Wajib lewat menu "Ganti Password" (updatePassword, email tetap).
+      if(D.key && D.key === currentUser.id && upw){ $('#usErr').textContent = 'Untuk mengganti password akun sendiri, gunakan menu Ganti Password — bukan form edit akun.'; return; }
       var dup = APP.users.find(function(x){ return x.username.toLowerCase() === uname.toLowerCase() && x.id !== D.key; });
       if(dup){ $('#usErr').textContent = 'Username sudah dipakai.'; return; }
       var personId = $('#us_person').value;
       var linkedPerson = personId ? S.people.find(function(p){ return p.id === personId; }) : null;
       var existingUser = D.key ? APP.users.find(function(x){ return x.id === D.key; }) : null;
       var requestedRoleEarly = $('#us_role').value;
-      if(!ROLES[requestedRoleEarly]){ $('#usErr').textContent = 'Role tidak dikenal.'; return; }
+      var earlyCustomRole = customRoleMap()[requestedRoleEarly];
+      if(!ROLES[requestedRoleEarly] && !earlyCustomRole){ $('#usErr').textContent = 'Role tidak dikenal.'; return; }
+      if(earlyCustomRole && !can.isSuper() && !(existingUser && existingUser.role === requestedRoleEarly)){ $('#usErr').textContent = 'Hanya Super Admin yang dapat menetapkan role kustom.'; return; }
       if((requestedRoleEarly === 'admin' || requestedRoleEarly === 'superadmin') && !can.isSuper()){ $('#usErr').textContent = 'Hanya Super Admin yang dapat menetapkan role Admin / Super Admin.'; return; }
       if(existingUser && (existingUser.role === 'admin' || existingUser.role === 'superadmin') && !can.isSuper()){ $('#usErr').textContent = 'Akun Admin / Super Admin hanya dapat dikelola oleh Super Admin.'; return; }
       var allowUnlinkedAdmin = existingUser && existingUser.id === currentUser.id && (existingUser.role === 'superadmin' || existingUser.role === 'admin') && (requestedRoleEarly === 'superadmin' || requestedRoleEarly === 'admin') && !existingUser.silsilahId;
@@ -6745,6 +7329,7 @@ document.addEventListener('click', function(e){
       var useMemberDefaultPassword = requestedRole === 'member' && (!existingUser || existingUser.role !== 'member');
       if(!D.key && !useMemberDefaultPassword && upw.length < 4){ $('#usErr').textContent = 'Password minimal 4 karakter.'; return; }
       var uo = D.key ? APP.users.find(function(x){ return x.id === D.key; }) : { id: uid('u') };
+      var oldAuthEmailU = authEmailFor(uo).toLowerCase();
       uo.username = uname;
       uo.nama = linkedPerson ? linkedPerson.nama : unama;
       uo.role = requestedRole;
@@ -6765,7 +7350,9 @@ document.addEventListener('click', function(e){
       if(!D.key) APP.users.push(uo);
       logAppAudit(D.key ? 'akun-ubah' : 'akun-tambah', 'Akun ' + (D.key ? 'diubah' : 'dibuat') + ': ' + uname + ' (' + uo.nama + ', peran ' + uo.role + (upw ? ', password diganti' : '') + ')');
       saveApp(['users','auditLog']);
+      var newAuthEmailU = authEmailFor(uo).toLowerCase();
       syncRoleIndexUser(uo);
+      if(newAuthEmailU !== oldAuthEmailU) deleteRoleIndexEmail(oldAuthEmailU);
       if(can.isSuper()) syncAllRoleIndex();
       if(currentUser && !canLogin(APP.users.find(function(x){ return x.id === currentUser.id; }))) return logout();
       closeDlg(); renderManajemen(); return;
@@ -7056,7 +7643,7 @@ document.addEventListener('click', function(e){
       if(!can.editPengaturan()) return;
       try{ localStorage.removeItem(FB_CFG_KEY); }catch(ex){}
       clearFbUnsubs();
-      FB.enabled = false; FB.db = null; FB.auth = null; FB.storage = null; FB.status = 'local'; FB.msg = 'Mode Lokal';
+      FB.enabled = false; FB.db = null; FB.rtdb = null; FB.legacyFs = null; FB.auth = null; FB.storage = null; FB.status = 'local'; FB.msg = 'Mode Lokal';
       updateSyncPills();
       renderManajemen();
       return;
@@ -7288,6 +7875,12 @@ document.addEventListener('click', function(e){
     if(act === 'export-json'){ downloadFile('backup-paguyuban-' + todayISO() + '.json', JSON.stringify(APP, null, 2), 'application/json'); return; }
     if(act === 'backup-download'){ if(can.isAdmin()) downloadBackupFile(); return; }
     if(act === 'backup-restore-ok'){ if(can.isAdmin() && pendingRestoreApp) applyBackupRestore(); return; }
+    if(act === 'backup-reset'){
+      if(!can.isAdmin()) return;
+      openDlg('<div class="dh"><div><h2>Reset Semua Data?</h2><p><b>SEMUA data akan DIHAPUS PERMANEN</b> — anggota, silsilah, iuran, kas, arisan, kegiatan, dan seluruh akun non-superadmin, baik di perangkat ini maupun di Firebase. Yang tersisa hanya akun Super Admin, pengaturan, dan aturan. Tindakan ini tidak bisa dibatalkan.</p></div><button class="x" data-close>&times;</button></div><div class="df"><button class="btn" data-close>Batal</button><button class="btn danger" data-act="backup-reset-ok">Ya, Hapus Semua Data</button></div>');
+      return;
+    }
+    if(act === 'backup-reset-ok'){ if(can.isAdmin()) resetAllAppData(); return; }
     if(act === 'goto-cadangan'){ if(can.isAdmin()){ manTab = 'cadangan'; navigate('manajemen'); } return; }
   }
 

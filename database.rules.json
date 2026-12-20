@@ -1,0 +1,92 @@
+{
+  "rules": {
+    "paguyuban_v2": {
+      "settings": {
+        ".read": "auth != null && auth.token.email != null",
+        ".write": "(auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'superadmin') || (auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/settings_manage').val() == true)"
+      },
+      "users": {
+        ".read": "auth != null && auth.token.email != null",
+        ".write": "auth != null && auth.token.email != null"
+      },
+      "aturan": {
+        ".read": "auth != null && auth.token.email != null",
+        ".write": "auth != null && auth.token.email != null"
+      },
+      "anggota": {
+        ".read": "auth != null && auth.token.email != null",
+        ".write": "auth != null && auth.token.email != null"
+      },
+      "iuranPayments": {
+        ".read": "auth != null && auth.token.email != null",
+        ".write": "auth != null && auth.token.email != null"
+      },
+      "kasPengeluaran": {
+        ".read": "auth != null && auth.token.email != null",
+        ".write": "auth != null && auth.token.email != null"
+      },
+      "financialTransactions": {
+        ".read": "auth != null && auth.token.email != null",
+        ".write": "auth != null && auth.token.email != null"
+      },
+      "kegiatanTriwulan": {
+        ".read": "auth != null && auth.token.email != null",
+        ".write": "auth != null && auth.token.email != null"
+      },
+      "anjangsana": {
+        ".read": "auth != null && auth.token.email != null",
+        ".write": "auth != null && auth.token.email != null"
+      },
+      "arisan": {
+        ".read": "auth != null && auth.token.email != null",
+        ".write": "(auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'superadmin') || (auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/arisan_manage').val() == true)"
+      },
+      "silsilah": {
+        ".read": "auth != null && auth.token.email != null",
+        ".write": "(auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'superadmin') || (auth != null && auth.token.email != null && (root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/genealogy_update').val() == true || root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/genealogy_approve').val() == true))"
+      },
+      "auditLog": {
+        ".read": "auth != null && auth.token.email != null",
+        ".write": "auth != null && auth.token.email != null"
+      },
+      "changeRequests": {
+        ".read": "auth != null && auth.token.email != null",
+        ".write": "auth != null && auth.token.email != null"
+      },
+      "userDirectory": {
+        ".read": "auth != null && auth.token.email != null",
+        ".write": "auth != null && auth.token.email != null"
+      },
+      "public": {
+        ".read": true,
+        ".write": "(auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'superadmin') || (auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/privacy_manage').val() == true)"
+      },
+      "roleIndex": {
+        ".read": "auth != null && auth.token.email != null"
+      },
+      "_img": {
+        ".read": "auth != null && auth.token.email != null",
+        ".write": "auth != null && auth.token.email != null"
+      },
+      "_u": {
+        "roleIndex": {
+          "emails": {
+            ".read": "auth != null && auth.token.email != null",
+            "$email": {
+              ".read": "auth != null && auth.token.email != null",
+              ".write": "(auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'superadmin') || (auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/roles_manage').val() == true) || (data.exists() && data.child('role').val() == 'superadmin' && !root.child('paguyuban_v2/_u/roleIndex/emails/_locked').exists() && !root.child('paguyuban_v2/_u/roleIndex/emails/' + $email).exists()) || (auth != null && auth.token.email != null && auth.token.email.replace('.', '_') == $email && data.exists() && (data.child('role').val() == 'member' || data.child('role').val() == 'management' || data.child('role').val() == 'treasurer') && data.child('perms/users_manage').val() != true && data.child('perms/roles_manage').val() != true && data.child('perms/settings_manage').val() != true && data.child('perms/system_configure').val() != true && data.child('perms/privacy_manage').val() != true && data.child('perms/backup_manage').val() != true && data.child('perms/approvals_manage').val() != true && data.child('perms/members_create').val() != true && data.child('perms/members_update').val() != true && data.child('perms/members_delete').val() != true && data.child('perms/members_approve').val() != true && data.child('perms/genealogy_update').val() != true && data.child('perms/genealogy_approve').val() != true && data.child('perms/events_manage').val() != true && data.child('perms/organisasi_manage').val() != true && data.child('perms/finance_view_all').val() != true && data.child('perms/finance_create').val() != true && data.child('perms/finance_update').val() != true && data.child('perms/finance_approve').val() != true && data.child('perms/finance_delete').val() != true && data.child('perms/arisan_manage').val() != true && data.child('perms/audit_view').val() != true) || (auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/users_manage').val() == true && data.exists() && (data.child('role').val() == 'member' || data.child('role').val() == 'management' || data.child('role').val() == 'treasurer') && (!root.child('paguyuban_v2/_u/roleIndex/emails/' + $email).exists() || root.child('paguyuban_v2/_u/roleIndex/emails/' + $email + '/role').val() == 'member' || root.child('paguyuban_v2/_u/roleIndex/emails/' + $email + '/role').val() == 'management' || root.child('paguyuban_v2/_u/roleIndex/emails/' + $email + '/role').val() == 'treasurer')) || (auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/users_manage').val() == true && !data.exists() && root.child('paguyuban_v2/_u/roleIndex/emails/' + $email).exists() && (root.child('paguyuban_v2/_u/roleIndex/emails/' + $email + '/role').val() == 'member' || root.child('paguyuban_v2/_u/roleIndex/emails/' + $email + '/role').val() == 'management' || root.child('paguyuban_v2/_u/roleIndex/emails/' + $email + '/role').val() == 'treasurer'))"
+            }
+          }
+        },
+        "$slice": {
+          "$sub": {
+            ".read": "($slice == 'users' || $slice == 'userDirectory' || $slice == 'changeRequests' || $slice == 'aturan') && auth != null && auth.token.email != null || ($slice == 'anggota' && auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/members_view').val() == true) || ($slice == 'iuranPayments' && auth != null && auth.token.email != null && (root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/finance_view_all').val() == true || root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/finance_view_own').val() == true)) || (($slice == 'kasPengeluaran' || $slice == 'financialTransactions') && auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/finance_view_all').val() == true) || (($slice == 'kegiatanTriwulan' || $slice == 'anjangsana') && auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/events_view').val() == true) || ($slice == 'arisan' && auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/arisan_view').val() == true) || ($slice == 'silsilah' && auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/genealogy_view').val() == true) || ($slice == 'auditLog' && auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/audit_view').val() == true)",
+            "$id": {
+              ".write": "($slice == 'users' && ((auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'superadmin') || (auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/users_manage').val() == true && !(data.exists() && (data.child('role').val() == 'admin' || data.child('role').val() == 'superadmin')) && !(root.child('paguyuban_v2/_u/' + $slice + '/' + $sub + '/' + $id + '/role').val() == 'admin' || root.child('paguyuban_v2/_u/' + $slice + '/' + $sub + '/' + $id + '/role').val() == 'superadmin')))) || ($slice == 'userDirectory' && ((auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'superadmin') || (auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/users_manage').val() == true))) || ($slice == 'anggota' && ((auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'superadmin') || (auth != null && auth.token.email != null && (root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/members_create').val() == true || root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/members_update').val() == true || root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/members_delete').val() == true || root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/members_approve').val() == true)))) || ($slice == 'aturan' && ((auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'superadmin') || (auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/organisasi_manage').val() == true))) || (($slice == 'iuranPayments' || $slice == 'kasPengeluaran' || $slice == 'financialTransactions') && ((auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'superadmin') || ((data.exists() && (auth != null && auth.token.email != null && (root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/finance_create').val() == true || root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/finance_update').val() == true))) || (!data.exists() && auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/finance_delete').val() == true)))) || ($slice == 'kegiatanTriwulan' && ((auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'superadmin') || (auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/events_manage').val() == true) || (data.exists() && auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/events_view').val() == true) || (!data.exists() && auth != null && auth.token.email != null && (root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'superadmin' || root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'admin')))) || ($slice == 'anjangsana' && ((auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'superadmin') || (auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/events_manage').val() == true) || (!data.exists() && auth != null && auth.token.email != null && (root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'superadmin' || root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'admin')))) || ($slice == 'arisan' && ((auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'superadmin') || (auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/arisan_manage').val() == true))) || ($slice == 'silsilah' && ((auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'superadmin') || (auth != null && auth.token.email != null && (root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/genealogy_update').val() == true || root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/genealogy_approve').val() == true)))) || ($slice == 'auditLog' && ((auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/role').val() == 'superadmin') || (auth != null && auth.token.email != null && root.child('paguyuban_v2/_u/roleIndex/emails/' + auth.token.email.replace('.', '_') + '/perms/audit_view').val() == true) || (auth != null && auth.token.email != null && !root.child('paguyuban_v2/_u/' + $slice + '/' + $sub + '/' + $id).exists()))) || ($slice == 'changeRequests' && (auth != null && auth.token.email != null))"
+            }
+          }
+        }
+      }
+    }
+  }
+}

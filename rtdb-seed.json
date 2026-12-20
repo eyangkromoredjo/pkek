@@ -1,0 +1,21 @@
+{
+  "paguyuban_v2": {
+    "_u": {
+      "roleIndex": {
+        "emails": {
+          "u-uadmin@pkek_paguyuban": {
+            "role": "superadmin",
+            "active": true,
+            "userId": "u_admin",
+            "username": "admin",
+            "nama": "Admin",
+            "silsilahId": "",
+            "anggotaId": "",
+            "perms": {},
+            "updatedAt": "2026-12-20T00:00:00.000Z"
+          }
+        }
+      }
+    }
+  }
+}
