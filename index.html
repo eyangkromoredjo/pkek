@@ -232,6 +232,7 @@ header.top::after{content:"";position:absolute;inset:0;opacity:.18;background-im
 .tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
 .tools .hint{color:var(--mute);font-size:13px;margin-left:auto}
 .canvas{overflow:auto;background:linear-gradient(180deg,#e9f8f5,#eef8ff);border:1px solid var(--line);border-radius:20px;-webkit-overflow-scrolling:touch;padding:26px 18px 36px;min-height:320px;max-height:calc(100vh - 230px)}
+.canvas.panning{cursor:grabbing!important}.canvas.panning, .canvas.panning *{user-select:none!important}
 .tree{display:inline-block;min-width:100%;text-align:center;transform-origin:top center}
 .tree ul{display:flex;justify-content:center;padding:22px 0 0;margin:0;position:relative}
 .tree li{list-style:none;position:relative;padding:22px 9px 0;text-align:center;display:flex;flex-direction:column;align-items:center}
@@ -252,6 +253,7 @@ header.top::after{content:"";position:absolute;inset:0;opacity:.18;background-im
 .card:hover{transform:translateY(-2px)}
 .card.P{border-left-color:var(--P)}
 .pub-tree .card{cursor:default}
+.bin{color:var(--mute);font-weight:700;font-size:.82em}
 .card.hit{background:var(--hit);outline:2px solid var(--gold)}
 .card.dim{opacity:.35}
 .av{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font:700 16px Poppins,sans-serif;color:#fff;background:var(--L)}
@@ -706,6 +708,7 @@ table.tbl.ledger-table .btn{font-size:13px;min-height:36px}
       <div class="seg" role="group" aria-label="Tampilan"><button id="vTree" aria-pressed="true">Pohon</button><button id="vList" aria-pressed="false">Daftar</button></div>
       <label class="search"><span aria-hidden="true">&#128269;</span><input id="q" type="search" placeholder="Cari nama, pekerjaan, alamat…"></label>
       <button class="btn pri" id="addBtn">+ Anggota</button>
+      <button class="btn" id="xlsBtn">Excel</button>
       <button class="btn" id="dataBtn">Cadangan data</button>
       <button class="btn" data-act="view-silsilah-audit">Riwayat perubahan</button>
     </div></div>
@@ -2499,7 +2502,9 @@ function saveApp(slices){
       if(FB.db) markSliceDirty(sl);
       pushSliceToFirebase(sl);
     });
-    if(list.indexOf('settings') >= 0) pushPublicDoc();
+    // Doc publik memuat ringkasan silsilah, kepengurusan (settings), dan
+    // kegiatan — perbarui juga saat slice tersebut berubah, bukan hanya settings.
+    if(list.indexOf('settings') >= 0 || list.indexOf('silsilah') >= 0 || list.indexOf('kegiatanTriwulan') >= 0) pushPublicDoc();
   }
 }
 setInterval(function(){
@@ -2866,6 +2871,7 @@ function refreshChrome(){
 
 var guestMode = false;
 var PUB_DATA = null;
+var pubZoom = 1;
 function showAuthOrApp(){
   $('#sec-publik').hidden = true;
   if(!currentUser){
@@ -2941,7 +2947,7 @@ function pubSafePerson(p){
     id: p.id, nama: p.nama || '', namaPanggilan: p.namaPanggilan || '', gender: p.gender || '',
     lahir: p.lahir || '', wafat: p.wafat || '', ayahId: p.ayahId || '', ibuId: p.ibuId || '',
     anakKe: p.anakKe || '', pekerjaan: p.pekerjaan || '', alamat: p.alamat || '', catatan: p.catatan || '',
-    pendiri: !!p.pendiri, angkat: !!p.angkat, gen: gen(p), st: status(p)
+    pendiri: !!p.pendiri, angkat: !!p.angkat, gen: gen(p), st: status(p), bin: binOf(p)
   };
 }
 function buildPubSilsilahTree(){
@@ -3101,7 +3107,7 @@ function pubCard(p, tags){
   var nm = deceased ? '<span class="alm">' + (p.gender === 'L' ? 'Alm.' : 'Almh.') + '</span> ' : '';
   return '<div class="' + cls + '"><span class="st">' + esc(ST[p.st] || p.st || '') + '</span>'
     + '<span class="av">' + esc((p.nama || '?').trim().charAt(0).toUpperCase()) + '</span>'
-    + '<span class="t"><span class="nm">' + nm + esc(p.nama || '') + '</span>'
+    + '<span class="t"><span class="nm">' + nm + esc(p.nama || '') + (p.bin ? ' <span class="bin">' + esc(p.bin) + '</span>' : '') + '</span>'
     + '<span class="yr">' + akTxt + esc(yrs(p)) + '</span>' + pills + '</span></div>';
 }
 // Setara gtag() tetapi membaca gen yang sudah tersimpan di doc publik.
@@ -3166,7 +3172,8 @@ function pubTreeHTML(tree){
   var rs = people.filter(function(p){ return pubIsRoot(p, ctx); }).sort(ctx.byBirth);
   if(!rs.length) return '';
   var h = rs.map(function(r){ return pubUnit(r, ctx, seen); }).join('');
-  return '<div class="canvas"><div class="tree"><ul>' + h + '</ul></div></div>';
+  return '<div class="tools"><button class="btn sm" data-pz="-">Perkecil −</button><button class="btn sm" data-pz="+">Perbesar +</button><button class="btn sm" data-pz="0">100%</button><span class="hint">Geser untuk melihat seluruh bagan</span></div>'
+    + '<div class="canvas"><div class="tree" style="zoom:' + pubZoom + '"><ul>' + h + '</ul></div></div>';
 }
 
 function navigate(page){
@@ -3710,7 +3717,9 @@ function byBirth(a,b){
   if(x!==y)return x<y?-1:1;
   return idx(a)-idx(b);
 }
-function gen(p,d){d=d||0;if(d>40)return 0;var ps=parents(p);if(ps.length)return Math.max.apply(null,ps.map(function(x){return gen(x,d+1)}))+1;var s=sps(p).filter(hasPar);if(s.length)return gen(s[0],d+1);return 0}
+// Gen anak = generasi tertinggi orang tua untuk pasangan lintas generasi
+// (gen 2 + gen 3 -> anak gen 3); bila kedua orang tua setara tetap +1.
+function gen(p,d){d=d||0;if(d>40)return 0;var ps=parents(p);if(ps.length){var gs=ps.map(function(x){return gen(x,d+1)});return Math.max.apply(null,gs.concat([Math.min.apply(null,gs)+1]))}var s=sps(p).filter(hasPar);if(s.length)return gen(s[0],d+1);return 0}
 function anc(p,seen){seen=seen||{};parents(p).forEach(function(a){if(!seen[a.id]){seen[a.id]=a;anc(a,seen)}});return seen}
 function related(a,b){return !!anc(a)[b.id]||!!anc(b)[a.id]}
 function under(c,id){return [c].concat(sps(c)).some(function(x){return x.id===id||!!anc(x)[id]})}
@@ -3754,6 +3763,16 @@ function umur(p){if(!p.lahir)return '';if(isDeceased(p)&&!p.wafat)return '';var 
 function match(p){if(!q)return true;return (p.nama+' '+(p.namaPanggilan||'')+' '+p.pekerjaan+' '+p.alamat+' '+p.catatan).toLowerCase().indexOf(q)>-1}
 function istri(p,i){return (p.gender==='L'?'Istri':'Suami')+' ke-'+(i+1)}
 function labelNama(p){return String(p&&p.namaPanggilan||'').trim()||String(p&&p.nama||'')}
+// Akhiran "bin/binti <nama ayah>" — merujuk ayah biologis/ayah tercatat
+// tanpa memandang status trahnya (mantu tetap "bin <ayah>").
+function binOf(p){
+  if(!p || !p.ayahId) return '';
+  var f = P(p.ayahId);
+  if(!f) return '';
+  var fn = String(f.namaPanggilan || f.nama || '').trim();
+  if(!fn) return '';
+  return (p.gender === 'P' ? 'binti ' : 'bin ') + fn;
+}
 function sortNamaPanggilan(a,b){return labelNama(a).localeCompare(labelNama(b),'id',{sensitivity:'base'})||String(a.nama||'').localeCompare(String(b.nama||''),'id',{sensitivity:'base'})||String(a.id||'').localeCompare(String(b.id||''))}
 
 var WC=['#0d9488','#f97316','#8b5cf6','#e11d48','#ca8a04'];
@@ -3778,7 +3797,8 @@ function card(p,tags){
   var cls='card '+p.gender+' s-'+s+(deceased?' dead':'')+(q?(match(p)?' hit':' dim'):'');
   var pills=(tags||[]).map(function(t){return '<span class="pill '+t[0]+'">'+esc(t[1])+'</span>'}).join('');
   var akTxt=p.anakKe?'Anak ke-'+p.anakKe+' &middot; ':'';
-  return '<button class="'+cls+'" data-id="'+p.id+'"><span class="st">'+ST[s]+'</span><span class="av">'+esc((p.nama||'?').trim().charAt(0).toUpperCase())+'</span><span class="t"><span class="nm">'+(deceased?'<span class="alm">'+(p.gender==='L'?'Alm.':'Almh.')+'</span> ':'')+esc(p.nama)+'</span><span class="yr">'+akTxt+esc(yrs(p))+'</span>'+pills+'</span></button>';
+  var bin=binOf(p);
+  return '<button class="'+cls+'" data-id="'+p.id+'"><span class="st">'+ST[s]+'</span><span class="av">'+esc((p.nama||'?').trim().charAt(0).toUpperCase())+'</span><span class="t"><span class="nm">'+(deceased?'<span class="alm">'+(p.gender==='L'?'Alm.':'Almh.')+'</span> ':'')+esc(p.nama)+(bin?' <span class="bin">'+esc(bin)+'</span>':'')+'</span><span class="yr">'+akTxt+esc(yrs(p))+'</span>'+pills+'</span></button>';
 }
 function ghost(c){
   var s=primaryOf(c);
@@ -3860,6 +3880,28 @@ function drawPoly(){
 }
 window.addEventListener('resize',drawPoly);
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(drawPoly);
+
+/* Drag-to-pan untuk bagan (.canvas): geser dengan mouse tanpa perlu Shift+scroll */
+var panDrag=null,panSuppress=null;
+document.addEventListener('pointerdown',function(e){
+  if(e.pointerType!=='mouse'||e.button!==0)return;
+  var c=e.target&&e.target.closest?e.target.closest('.canvas'):null;
+  if(!c)return;
+  panDrag={c:c,x:e.clientX,y:e.clientY,l:c.scrollLeft,t:c.scrollTop,moved:false};
+});
+document.addEventListener('pointermove',function(e){
+  if(!panDrag)return;
+  var dx=e.clientX-panDrag.x,dy=e.clientY-panDrag.y;
+  if(!panDrag.moved&&Math.abs(dx)+Math.abs(dy)>4){panDrag.moved=true;panDrag.c.classList.add('panning');}
+  if(panDrag.moved){panDrag.c.scrollLeft=panDrag.l-dx;panDrag.c.scrollTop=panDrag.t-dy;e.preventDefault();}
+});
+function panDragEnd(e){
+  if(panDrag&&panDrag.moved&&e){panSuppress={x:e.clientX,y:e.clientY};}
+  if(panDrag&&panDrag.c)panDrag.c.classList.remove('panning');
+  panDrag=null;
+}
+document.addEventListener('pointerup',panDragEnd);
+document.addEventListener('pointercancel',panDragEnd);
 function renderStats(){
   var n=S.people.length,g=0,alive=0,m=0,f=0;
   S.people.forEach(function(p){g=Math.max(g,gen(p));if(!isDeceased(p))alive++;p.gender==='L'?m++:f++;});
@@ -3906,6 +3948,139 @@ function renderSilsilah(){
   silFilterUpdateInfo();
 }
 
+/* ---------- Ekspor Silsilah ke Excel (.xlsx) ---------- */
+var XLSX_CRC_TABLE = (function(){
+  var t = [];
+  for(var n = 0; n < 256; n++){ var c = n; for(var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; }
+  return t;
+})();
+function xlsxCrc(u8){ var c = 0xFFFFFFFF; for(var i = 0; i < u8.length; i++) c = XLSX_CRC_TABLE[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function xlsxZip(files){
+  var enc = new TextEncoder(), parts = [], cds = [], offset = 0;
+  var d = new Date(), time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  files.forEach(function(f){
+    var nb = enc.encode(f.name), db = f.data, crc = xlsxCrc(db);
+    var lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+    lh.setUint16(8, 0, true); lh.setUint16(10, time, true); lh.setUint16(12, date, true);
+    lh.setUint32(14, crc, true); lh.setUint32(18, db.length, true); lh.setUint32(22, db.length, true);
+    lh.setUint16(26, nb.length, true); lh.setUint16(28, 0, true);
+    parts.push(new Uint8Array(lh.buffer), nb, db);
+    var ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true);
+    ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true); ch.setUint16(12, time, true); ch.setUint16(14, date, true);
+    ch.setUint32(16, crc, true); ch.setUint32(20, db.length, true); ch.setUint32(24, db.length, true);
+    ch.setUint16(28, nb.length, true); ch.setUint32(42, offset, true);
+    cds.push({ h: new Uint8Array(ch.buffer), n: nb });
+    offset += 30 + nb.length + db.length;
+  });
+  var cdSize = 0; cds.forEach(function(c){ cdSize += 46 + c.n.length; });
+  var e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+  e.setUint32(12, cdSize, true); e.setUint32(16, offset, true);
+  var out = new Uint8Array(offset + cdSize + 22), pos = 0;
+  parts.forEach(function(p){ out.set(p, pos); pos += p.length; });
+  cds.forEach(function(c){ out.set(c.h, pos); pos += c.h.length; out.set(c.n, pos); pos += c.n.length; });
+  out.set(new Uint8Array(e.buffer), pos);
+  return out;
+}
+function xlsxCol(n){ var s = ''; while(n > 0){ var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = ((n - 1 - m) / 26) | 0; } return s; }
+function xlsxSheetXml(rows, widths){
+  var h = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + '<cols>' + widths.map(function(w, i){ return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols><sheetData>';
+  rows.forEach(function(row, r){
+    h += '<row r="' + (r + 1) + '">';
+    row.forEach(function(cell, c){
+      var ref = xlsxCol(c + 1) + (r + 1), st = r === 0 ? ' s="1"' : '';
+      if(cell === null || cell === undefined || cell === ''){ h += '<c r="' + ref + '"' + st + '/>'; return; }
+      if(typeof cell === 'number'){ h += '<c r="' + ref + '"' + st + '><v>' + cell + '</v></c>'; return; }
+      h += '<c r="' + ref + '"' + st + ' t="inlineStr"><is><t xml:space="preserve">' + esc(cell) + '</t></is></c>';
+    });
+    h += '</row>';
+  });
+  return h + '</sheetData></worksheet>';
+}
+function xlsxPackage(sheets){
+  var enc = new TextEncoder(), files = [], overrides = '', rels = '', tags = '';
+  sheets.forEach(function(s, i){
+    var n = i + 1;
+    overrides += '<Override PartName="/xl/worksheets/sheet' + n + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+    rels += '<Relationship Id="rId' + n + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + n + '.xml"/>';
+    tags += '<sheet name="' + esc(s.name) + '" sheetId="' + n + '" r:id="rId' + n + '"/>';
+  });
+  files.push(
+    { name: '[Content_Types].xml', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + overrides + '</Types>') },
+    { name: '_rels/.rels', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>') },
+    { name: 'xl/workbook.xml', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + tags + '</sheets></workbook>') },
+    { name: 'xl/_rels/workbook.xml.rels', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + rels + '<Relationship Id="rIdS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>') },
+    { name: 'xl/styles.xml', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>') }
+  );
+  sheets.forEach(function(s, i){ files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: enc.encode(xlsxSheetXml(s.rows, s.widths)) }); });
+  return xlsxZip(files);
+}
+function downloadSilsilahXLSX(){
+  computeTrah();
+  var now = new Date();
+  var y = now.getFullYear(), mo = String(now.getMonth() + 1).padStart(2, '0'), dd = String(now.getDate()).padStart(2, '0');
+  var slug = String(S.nama || 'keluarga').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'keluarga';
+  var fname = 'silsilah-' + slug + '-' + y + mo + dd + '.xlsx';
+  var n = S.people.length, alive = 0, male = 0, female = 0, gmax = 0, genCount = {};
+  S.people.forEach(function(p){
+    var g = gen(p); gmax = Math.max(gmax, g); genCount[g] = (genCount[g] || 0) + 1;
+    if(!isDeceased(p)) alive++;
+    if(p.gender === 'L') male++; else female++;
+  });
+  var cerai = S.marriages.filter(function(m){ return m.status === 'cerai'; }).length;
+  var sum = [
+    ['Laporan Silsilah Keluarga'], [],
+    ['Paguyuban', S.nama || ''],
+    ['Diekspor', fmtDateTimeLocal(now.toISOString())],
+    ['Oleh', (currentUser && currentUser.nama) || ''], [],
+    ['Total orang', n], ['Masih hidup', alive], ['Wafat', n - alive],
+    ['Laki-laki', male], ['Perempuan', female],
+    ['Total perkawinan', S.marriages.length], ['Pasangan bercerai', cerai],
+    ['Generasi tertinggi', gmax], [],
+    ['Generasi', 'Jumlah orang']
+  ];
+  Object.keys(genCount).map(Number).sort(function(a, b){ return a - b; }).forEach(function(g){ sum.push(['Generasi ' + g, genCount[g]]); });
+  var seen = {}, order = [];
+  function walk(p){ if(seen[p.id]) return; seen[p.id] = 1; order.push(p); kidsOf(p).forEach(walk); }
+  roots().slice().sort(byBirth).forEach(walk);
+  S.people.forEach(function(p){ if(!seen[p.id]) order.push(p); });
+  var orangRows = [['No', 'ID', 'Nama Lengkap', 'Nama Panggilan', 'Jenis Kelamin', 'Bin/Binti', 'Ayah', 'ID Ayah', 'Ibu', 'ID Ibu', 'Pasangan', 'Anak ke-', 'Tgl Lahir', 'Tgl Wafat', 'Status', 'Status Keturunan', 'Pekerjaan', 'Alamat', 'Generasi', 'Pendiri', 'Anak Angkat', 'Catatan']];
+  order.forEach(function(p, i){
+    var ay = P(p.ayahId), ib = P(p.ibuId);
+    var sp = spouses(p).map(function(x){ return x.p.nama; }).join(' & ');
+    orangRows.push([
+      i + 1, p.id, p.nama || '', p.namaPanggilan || '',
+      p.gender === 'L' ? 'Laki-laki' : 'Perempuan', binOf(p),
+      ay ? ay.nama : '', p.ayahId || '', ib ? ib.nama : '', p.ibuId || '', sp,
+      p.anakKe || '', tglShort(p.lahir) || p.lahir || '', tglShort(p.wafat) || p.wafat || '',
+      isDeceased(p) ? 'Wafat' : 'Hidup', ST[status(p)] || status(p),
+      p.pekerjaan || '', p.alamat || '', gen(p), p.pendiri ? 'Ya' : '', p.angkat ? 'Ya' : '', p.catatan || ''
+    ]);
+  });
+  var pasRows = [['No', 'ID', 'Nama Pasangan 1', 'ID 1', 'Nama Pasangan 2', 'ID 2', 'Status']];
+  S.marriages.slice().sort(function(a, b){
+    var na = (P(a.a) || {}).nama || '', nb = (P(b.a) || {}).nama || '';
+    return na.localeCompare(nb, 'id', { sensitivity: 'base' });
+  }).forEach(function(m, i){
+    var pa = P(m.a), pb = P(m.b);
+    pasRows.push([i + 1, m.id, pa ? pa.nama : '', m.a || '', pb ? pb.nama : '', m.b || '', m.status === 'cerai' ? 'Bercerai' : (m.status || 'Berlaku')]);
+  });
+  var bytes = xlsxPackage([
+    { name: 'Ringkasan', rows: sum, widths: [26, 16] },
+    { name: 'Orang', rows: orangRows, widths: [5, 10, 26, 14, 13, 20, 24, 10, 24, 10, 26, 8, 12, 12, 10, 15, 18, 20, 9, 9, 11, 24] },
+    { name: 'Pasangan', rows: pasRows, widths: [5, 10, 26, 10, 26, 10, 12] }
+  ]);
+  var blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = fname;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+}
+
 /* ---------- Dialogs ---------- */
 var dlg=$('#dlg'),body=$('#dlgBody');
 function openDlg(html){body.innerHTML=html;if(!dlg.open)dlg.showModal()}
@@ -3938,7 +4113,8 @@ function detail(id){
   });
   var tI=tiri.map(function(c){return {p:c,note:c.ayahId===p.ayahId&&p.ayahId?'se-ayah':'se-ibu'}});
   var av='background:var(--'+p.gender+')';
-  var h='<div class="dh"><span class="avl" style="'+av+'">'+esc(p.nama.charAt(0).toUpperCase())+'</span><div><h2>'+(deceased?'<span class="alm">'+(p.gender==='L'?'Alm.':'Almh.')+'</span> ':'')+esc(p.nama)+'</h2><p>'+(p.gender==='L'?'Laki-laki':'Perempuan')+' &middot; '+genLabel(gen(p))+(p.anakKe?' &middot; Anak ke-'+esc(p.anakKe):'')+(deceased?' &middot; '+almText(p):'')+'</p></div><button class="x" data-close aria-label="Tutup">&times;</button></div><div class="db"><dl class="kv">'
+  var bin=binOf(p);
+  var h='<div class="dh"><span class="avl" style="'+av+'">'+esc(p.nama.charAt(0).toUpperCase())+'</span><div><h2>'+(deceased?'<span class="alm">'+(p.gender==='L'?'Alm.':'Almh.')+'</span> ':'')+esc(p.nama)+(bin?' <span class="bin">'+esc(bin)+'</span>':'')+'</h2><p>'+(p.gender==='L'?'Laki-laki':'Perempuan')+' &middot; '+genLabel(gen(p))+(p.anakKe?' &middot; Anak ke-'+esc(p.anakKe):'')+(deceased?' &middot; '+almText(p):'')+'</p></div><button class="x" data-close aria-label="Tutup">&times;</button></div><div class="db"><dl class="kv">'
    +'<dt>Status</dt><dd><b style="color:var(--sc)" class="s-'+status(p)+'">'+({trah:'Trah (keturunan asli)',mantu:'Mantu / pasangan trah',angkat:'Anak angkat / keturunan angkat',luar:'Luar trah'})[status(p)]+'</b>'+(p.pendiri?' &middot; Pendiri trah':'')+'</dd>'
   +'<dt>Nama panggilan</dt><dd>'+(esc(p.namaPanggilan)||'—')+'</dd><dt>Anak ke</dt><dd>'+(p.anakKe?'Anak ke-'+esc(p.anakKe):'—')+'</dd><dt>Lahir</dt><dd>'+(esc(tgl(p.lahir))||'—')+'</dd>'
   +(deceased?'<dt>Wafat</dt><dd>'+(p.wafat?esc(tgl(p.wafat)):'Tanggal tidak tercatat')+'</dd>':'')
@@ -3952,7 +4128,7 @@ function detail(id){
    +'<div class="rel">Anak ('+ks.length+')</div>'+names(kI)
    +'<div class="rel">Saudara kandung ('+kand.length+')</div>'+names(kand.map(function(c){return {p:c,note:''}}))
    +(tiri.length?'<div class="rel">Saudara tiri ('+tiri.length+')</div>'+names(tI):'')
-   +'</div><div class="df"><button class="btn danger" data-del="'+p.id+'">Hapus</button><button class="btn" data-addchild="'+p.id+'">+ Anak</button><button class="btn" data-addspouse="'+p.id+'">+ Pasangan</button><button class="btn pri" data-edit="'+p.id+'">Ubah</button></div>';
+   +'</div><div class="df"><button class="btn danger" data-del="'+p.id+'">Hapus</button><button class="btn" data-addchild="'+p.id+'">+ Anak</button><button class="btn" data-addsibling="'+p.id+'">+ Saudara</button><button class="btn" data-addspouse="'+p.id+'">+ Pasangan</button><button class="btn pri" data-edit="'+p.id+'">Ubah</button></div>';
   openDlg(h);
 }
 function opts(list,sel,blank){return '<option value="">'+blank+'</option>'+list.slice().sort(sortNamaPanggilan).map(function(x){return '<option value="'+x.id+'"'+(x.id===sel?' selected':'')+'>'+esc(labelNama(x))+(x.lahir?' ('+year(x.lahir)+')':'')+'</option>'}).join('')}
@@ -6903,6 +7079,7 @@ if(t.id === 'repPdfMode'){ var tqW = $('#repPdfTqWrap'), rgW = $('#repPdfRangeWr
 });
 
 document.addEventListener('click', function(e){
+  if(panSuppress){var pdx=e.clientX-panSuppress.x,pdy=e.clientY-panSuppress.y;panSuppress=null;if(Math.abs(pdx)<8&&Math.abs(pdy)<8)return;}
   var t = e.target.closest('button');
   if(!t) return;
   var D = t.dataset;
@@ -7886,6 +8063,7 @@ document.addEventListener('click', function(e){
 
   /* --- Silsilah actions (Original) --- */
   if(D.close!==undefined)return closeDlg();
+  if(D.pz!==undefined){pubZoom=D.pz==='0'?1:Math.min(1.6,Math.max(.3,+(pubZoom+(D.pz==='+'?.1:-.1)).toFixed(2)));return renderPublik()}
   if(!currentUser) return;
   if(D.jump!==undefined)return jump(D.jump);
   if(D.spadd){var v=$('#f_spadd').value;if(v){tmpSp.push({id:v,status:''});$('#spBox').innerHTML=spBox()}return}
@@ -7894,6 +8072,7 @@ document.addEventListener('click', function(e){
   if(D.id){return detail(D.id)}
   if(D.edit)return formSilsilah({id:D.edit});
   if(D.addchild){var p=P(D.addchild),ss=sps(p);var o=ss.length===1?ss[0]:null;var nextAk=S.people.filter(function(c){return c.ayahId===p.id||c.ibuId===p.id}).length+1;return formSilsilah({gender:'L',ayahId:p.gender==='L'?p.id:(o&&o.gender==='L'?o.id:''),ibuId:p.gender==='P'?p.id:(o&&o.gender==='P'?o.id:''),anakKe:nextAk})}
+  if(D.addsibling){var ps=P(D.addsibling);var fullSibs=S.people.filter(function(c){return c.id!==ps.id&&c.ayahId===ps.ayahId&&c.ibuId===ps.ibuId});var grp=[ps].concat(fullSibs),maxAk=0;grp.forEach(function(c){var n=parseInt(c.anakKe,10);if(n>maxAk)maxAk=n});return formSilsilah({gender:ps.gender==='L'?'P':'L',ayahId:ps.ayahId||'',ibuId:ps.ibuId||'',anakKe:maxAk+1})}
   if(D.addspouse){var p2=P(D.addspouse);return formSilsilah({spouseId:p2.id,gender:p2.gender==='L'?'P':'L'})}
   if(D.del)return delSilsilah(D.del);
   if(D.delok)return doDelSilsilah(D.delok);
@@ -7904,6 +8083,7 @@ document.addEventListener('click', function(e){
   if(D.all){if(D.all==='close'){S.people.forEach(function(p){if(kidsOf(p).length){collapsed.add(p.id);sps(p).forEach(function(x){collapsed.add(p.id+':'+x.id)})}})}else collapsed.clear();return renderSilsilah()}
   var id=t.id;
   if(id==='addBtn')return formSilsilah({});
+  if(id==='xlsBtn')return downloadSilsilahXLSX();
   if(id==='dataBtn')return dataDlg();
   if(id==='vTree'){view='tree';return renderSilsilah()}
   if(id==='vList'){view='list';return renderSilsilah()}
