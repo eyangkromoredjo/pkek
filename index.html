@@ -8151,7 +8151,7 @@
           if (!arr || !arr.length) return '';
           return '<details class="panel" style="margin-bottom:10px"><summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap">'
             + '<h2 style="margin:0">' + esc(c) + '</h2><span class="tag-pill">' + arr.length + ' aksi</span>'
-            + '<small style="color:var(--mute);margin-left:auto">' + esc(AUDIT_LABELS[arr[0].action] || arr[0].action || '') + ' · terbaru ' + esc((arr[0].at || '').slice(0, 10)) + '</small>'
+            + '<small style="color:var(--mute);margin-left:auto">' + esc(AUDIT_LABELS[arr[0].action] || arr[0].action || '') + ' · terbaru ' + esc(fmtDateTimeLocal(arr[0].at) || (arr[0].at || '').slice(0, 10)) + '</small>'
             + '</summary>'
             + '<div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>Waktu</th><th>Aksi</th><th>Keterangan</th><th>Oleh</th></tr></thead><tbody>'
             + arr.map(rowHtml).join('')
