@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Paguyuban &amp; Silsilah Keluarga</title>
   <meta name="claude:search"
-    content="Aplikasi paguyuban dan silsilah keluarga berbahasa Indonesia dengan iuran wajib Rp100.000 per Kepala Keluarga, alokasi kas Rp60.000 dan dana sosial Rp40.000, pengeluaran konsumsi dari kas, penerima arisan manual, dan integrasi Firebase Firestore.">
+    content="Aplikasi paguyuban dan silsilah keluarga berbahasa Indonesia dengan iuran wajib Rp100.000 per Kepala Keluarga, alokasi kas Rp60.000 dan dana sosial Rp40.000, pengeluaran konsumsi dari kas, penerima arisan manual, dan integrasi Firebase Realtime Database.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
@@ -4068,8 +4068,8 @@
         appId: "1:576089690961:web:bb79033a6a48c426a03970",
         measurementId: "G-68P353Q54H",
         databaseURL: "https://pkek2-2027-default-rtdb.asia-southeast1.firebasedatabase.app",
-        // Backend database: "firestore" (default) atau "rtdb" (Realtime Database —
-        // tanpa kuota harian).
+        // Backend database: selalu "rtdb" (Realtime Database — tanpa kuota harian).
+        // Firestore tidak dipakai; field ini hanya untuk kompatibilitas config lama.
         engine: "rtdb"
       };
 
@@ -4543,13 +4543,12 @@
       var FB = {
         cfg: null,
         enabled: false,
-        engine: 'firestore',
+        engine: 'rtdb',
         collection: 'paguyuban_v2',
         status: 'local',
         msg: 'Mode Lokal',
         db: null,
         rtdb: null,
-        legacyFs: null,
         auth: null,
         storage: null,
         unsubs: [],
@@ -4579,7 +4578,7 @@
       };
       var localAuthBypass = false;
       function authEmailFor(u) {
-        // Email Auth SAMA untuk engine firestore maupun rtdb agar akun Firebase
+        // Email Auth SAMA untuk semua engine database agar akun Firebase
         // Auth yang sudah ada tetap berlaku setelah migrasi (tanpa reset password).
         // Karakter '.' pada email tidak boleh menjadi key RTDB, tetapi itu hanya
         // masalah untuk doc id roleIndex — ditangani roleIndexDocId().
@@ -4591,7 +4590,7 @@
         email = String(email || '').toLowerCase();
         // RTDB melarang '.' pada key path; ganti jadi '_'. Rules RTDB menghitung
         // hal yang sama via auth.token.email.replace('.', '_').
-        return FB.engine === 'rtdb' ? email.replace(/\./g, '_') : email;
+        return email.replace(/\./g, '_');
       }
       function rotateAuthKey(u) {
         u.authKey = uid('k');
@@ -4623,7 +4622,7 @@
           try { if (FB.auth) FB.auth.signInAnonymously().catch(function () { }); } catch (e) { }
           return;
         }
-        if (fbUser.isAnonymous) return;
+        if (fbUser.isAnonymous) { pullLoginDirectory(); return; }
         var email = String(fbUser.email || '').toLowerCase();
         var u = APP.users.find(function (x) { return authEmailFor(x).toLowerCase() === email; });
         var beginSync = function () { startFirebaseSync(); };
@@ -4634,7 +4633,7 @@
             currentUser = u;
             try { sessionStorage.setItem(SESSION_KEY, u.id); } catch (e) { }
             // Tunggu roleIndex selesai ditulis sebelum menarik data,
-            // karena Firestore Rules membaca permission dari roleIndex.
+            // karena Database Rules membaca permission dari roleIndex.
             var roleSync = syncRoleIndexUser(u);
             if (can.isSuper()) roleSync = roleSync.then(function () { return syncAllRoleIndex(); });
             roleSync.then(beginSync, beginSync);
@@ -4649,7 +4648,7 @@
           // Saat refresh dengan localStorage kosong/lama, tarik dulu daftar
           // users dari cloud sebelum memaksa signOut agar akun tidak hilang.
           fbAuthPullRetried = true;
-          pullAllFromFirebase().then(function () {
+          pullAllFromFirebase(true).then(function () {
             var u2 = APP.users.find(function (x) { return authEmailFor(x).toLowerCase() === email; });
             if (u2 && canLogin(u2)) {
               onFirebaseAuthState(fbUser);
@@ -4669,13 +4668,13 @@
 
       function loadFbConfig() {
         if (DEFAULT_FIREBASE_CONFIG && DEFAULT_FIREBASE_CONFIG.apiKey) {
-          return { enabled: true, collection: 'paguyuban_v2', config: DEFAULT_FIREBASE_CONFIG, engine: DEFAULT_FIREBASE_CONFIG.engine || 'firestore' };
+          return { enabled: true, collection: 'paguyuban_v2', config: DEFAULT_FIREBASE_CONFIG, engine: 'rtdb' };
         }
         try {
           var raw = localStorage.getItem(FB_CFG_KEY);
           if (raw) {
             var parsed = JSON.parse(raw);
-            if (parsed && parsed.config && parsed.config.apiKey) return { enabled: true, collection: parsed.collection || 'paguyuban_v2', config: parsed.config, engine: parsed.engine || parsed.config.engine || 'firestore' };
+            if (parsed && parsed.config && parsed.config.apiKey) return { enabled: true, collection: parsed.collection || 'paguyuban_v2', config: parsed.config, engine: 'rtdb' };
           }
         } catch (e) { }
         return null;
@@ -4873,7 +4872,7 @@
         }
       }
 
-      /* ---------- Sinkronisasi sadar-role (Firestore Rules) ---------- */
+      /* ---------- Sinkronisasi sadar-role (Database Rules) ---------- */
       function sliceReadPerm(slice) {
         if (slice === 'anggota') return 'members.view';
         if (slice === 'iuranPayments' || slice === 'kasPengeluaran' || slice === 'financialTransactions') return 'finance.view_all';
@@ -4914,7 +4913,7 @@
         var q;
         if (ITEM_SLICES[slice]) {
           // Harus memakai query terfilter (mis. iuranPayments.by anggotaId) agar
-          // tidak ditolak Firestore Rules untuk user finance.view_own.
+          // tidak ditolak Database Rules untuk user finance.view_own.
           q = itemSliceQuery(slice).limit(1);
         } else {
           var cfg = OBJECT_ITEM_SLICES[slice];
@@ -4924,9 +4923,12 @@
         }
         return q.get().then(function (s) { return !s.empty; });
       }
-      function pullAllFromFirebase() {
+      function pullAllFromFirebase(allSlices) {
         if (!FB.db) return Promise.reject(new Error('Firebase belum terhubung.'));
-        var slices = fbReadableSlices();
+        // allSlices=true dipakai saat retry pasca-Auth: filter per-permission klien
+        // bisa mengosongkan slice yang dibutuhkan (mis. silsilah utk canLogin)
+        // padahal rules server sudah mengizinkan via roleIndex.
+        var slices = allSlices ? FB_SLICES.slice() : fbReadableSlices();
         var parentSnaps = {};
         // Fase 1: ambil dokumen induk semua slice secara paralel.
         return Promise.all(slices.map(function (sl) {
@@ -4974,6 +4976,29 @@
           });
           return chain;
         });
+      }
+
+      // Tarik HANYA userDirectory (tanpa passHash) untuk sesi anonymous/pralogin —
+      // dipakai loginWith sebagai fallback saat APP.users masih kosong di browser baru.
+      function pullLoginDirectory() {
+        if (!FB.db) return Promise.resolve(false);
+        return FB.db.collection(FB.collection).doc('userDirectory').get().then(function (snap) {
+          if (!snap || !snap.exists) { FB.itemMode.userDirectory = 'items'; return false; }
+          var d = snap.data();
+          if (d && d.v === 2) {
+            FB.itemMode.userDirectory = 'items';
+            return reloadItemSlice('userDirectory').then(function () { return true; });
+          }
+          return sliceHasUnitDocs('userDirectory').then(function (has) {
+            if (has) {
+              FB.itemMode.userDirectory = 'items';
+              return reloadItemSlice('userDirectory').then(function () { return true; });
+            }
+            FB.itemMode.userDirectory = 'legacy';
+            applyRemoteSlice('userDirectory', d);
+            return true;
+          });
+        }).catch(function (err) { console.warn('Gagal pull userDirectory:', err); return false; });
       }
 
       function itemSliceCollection(slice) {
@@ -5242,9 +5267,8 @@
       }
       var FB_DELETE_SENTINEL = { __fbFieldDelete: true };
       function fbFieldDelete() {
-        // Di mode RTDB tidak ada firebase.firestore — pakai sentinel yang
-        // diterjemahkan facade menjadi null (RTDB menghapus key bernilai null).
-        return FB.engine === 'rtdb' ? FB_DELETE_SENTINEL : firebase.firestore.FieldValue.delete();
+        // RTDB menghapus key bernilai null — sentinel diterjemahkan facade.
+        return FB_DELETE_SENTINEL;
       }
       function migrateObjectSliceToItems(slice) {
         if (!can.isAdmin() || !FB.db) return Promise.resolve({ ok: false, msg: 'Fitur migrasi hanya untuk Admin saat Firebase terhubung.' });
@@ -5411,7 +5435,10 @@
         FB.status = 'syncing';
         FB.msg = 'Menyinkronkan data...';
         updateSyncPills();
-        FB.db.collection(FB.collection).doc('settings').get().then(function () {
+        FB.db.collection(FB.collection).doc('settings').get().then(function (snap) {
+          // Terapkan settings lebih dulu: permission role kustom (rbac.customRoles)
+          // dibutuhkan fbReadableSlices() di dalam pullAllFromFirebase.
+          if (snap && snap.exists) { try { applyRemoteSlice('settings', snap.data()); } catch (e) { } }
           // Selalu pull: pada backend kosong pullAllFromFirebase tetap men-set
           // FB.itemMode='items' untuk tiap slice per-unit — tanpa ini push slice
           // item/object tidak pernah jalan (chicken-and-egg: settings belum ada).
@@ -5489,27 +5516,12 @@
         if (!FB.db || !docId) return Promise.resolve('');
         return FB.db.collection(FB.collection).doc(docId).get().then(function (snap) {
           if (snap.exists) return String(snap.data().data || '');
-          // Mode RTDB: gambar lama masih di Firestore -> salin lazy ke RTDB.
-          if (!FB.legacyFs) return '';
-          return FB.legacyFs.collection(FB.collection).doc(docId).get().then(function (fsSnap) {
-            if (!fsSnap.exists) return '';
-            var d = fsSnap.data() || {};
-            var dataUrl = String(d.data || '');
-            if (dataUrl) {
-              fbImageCache[docId] = dataUrl;
-              FB.db.collection(FB.collection).doc(docId).set({
-                data: dataUrl, contentType: d.contentType || 'image/jpeg',
-                by: d.by || '', at: d.at || new Date().toISOString(), migratedFrom: 'firestore'
-              }).catch(function () { });
-            }
-            return dataUrl;
-          }).catch(function () { return ''; });
+          return '';
         });
       }
       function deleteImageDoc(docId) {
         if (!FB.db || !docId) return;
         FB.db.collection(FB.collection).doc(docId).delete().catch(function () { });
-        if (FB.legacyFs) FB.legacyFs.collection(FB.collection).doc(docId).delete().catch(function () { });
       }
       function deleteStoredImage(obj) {
         if (!obj) return;
@@ -5714,7 +5726,6 @@
           FB.enabled = false;
           FB.db = null;
           FB.rtdb = null;
-          FB.legacyFs = null;
           FB.auth = null;
           FB.storage = null;
           FB.status = 'local';
@@ -5724,18 +5735,15 @@
         }
         FB.cfg = savedEntry.config;
         FB.collection = savedEntry.collection || 'paguyuban_v2';
-        FB.engine = savedEntry.engine === 'rtdb' ? 'rtdb' : 'firestore';
+        FB.engine = 'rtdb';
         FB.enabled = true;
         FB.status = 'connecting';
         FB.msg = 'Menghubungkan Firebase...';
         updateSyncPills();
 
-        // Selalu muat kedua SDK database: mode rtdb tetap memuat firestore-compat
-        // sebagai legacyFs agar dokumen gambar (imgDoc) lama di Firestore bisa
-        // dibaca lalu disalin lazy ke RTDB.
+        // Hanya Realtime Database yang dipakai — firestore-compat tidak dimuat.
         return loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js')
           .then(function () { return loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js'); })
-          .then(function () { return loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js'); })
           .then(function () { return loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js'); })
           .then(function () { return loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js'); })
           .then(function () {
@@ -5750,14 +5758,11 @@
             } else {
               app = firebase.initializeApp(appCfg, 'paguyubanApp');
             }
-            if (FB.engine === 'rtdb') {
-              FB.rtdb = app.database();
-              FB.db = createRtdbFacade(FB.rtdb, FB.collection);
-              try { FB.legacyFs = app.firestore(); } catch (e) { FB.legacyFs = null; }
-            } else {
-              FB.db = app.firestore();
-              FB.legacyFs = null;
+            if (!appCfg.databaseURL && !(FB.cfg && FB.cfg.databaseURL)) {
+              throw new Error('databaseURL wajib ada untuk mode Realtime Database.');
             }
+            FB.rtdb = app.database();
+            FB.db = createRtdbFacade(FB.rtdb, FB.collection);
             try { FB.auth = app.auth(); } catch (e) { FB.auth = null; }
             try { FB.storage = app.storage(); } catch (e) { FB.storage = null; }
             if (FB.auth && FB.auth.currentUser && !FB.auth.currentUser.isAnonymous) {
@@ -6042,10 +6047,9 @@
       function auditLogin(action, detail) {
         try { logAppAudit(action, detail); saveApp(['auditLog']); } catch (e) { }
       }
-      /* ---------- Role Index (untuk Firestore Security Rules) ---------- */
+      /* ---------- Role Index (untuk Realtime Database Rules) ---------- */
       function roleIndexPermsData(u) {
         var perms = userPermSet(u);
-        if (FB.engine !== 'rtdb') return perms;
         // RTDB: array menjadi object ber-index numerik dan key tidak boleh mengandung
         // '.', jadi simpan sebagai map {permission_dengan_underscore: true}.
         var map = {};
@@ -6131,11 +6135,23 @@
         var ok = function () { loginOk(un); return done({ ok: true }); };
         var u = APP.users.find(function (x) { return x.username.toLowerCase() === un; });
         if (!u) {
+          // Browser baru / localStorage kosong: APP.users belum tertarik, tapi
+          // userDirectory (tanpa passHash) sudah di-pull sesi anonymous. Buat
+          // stub identitas — password diverifikasi Firebase Auth, lalu data
+          // lengkap ditarik otomatis oleh onFirebaseAuthState.
+          var du = (APP.userDirectory || []).find(function (x) { return x && x.username && x.username.toLowerCase() === un; });
+          if (du && du.active !== false && FB.enabled && FB.auth && FB.auth.currentUser) {
+            u = { id: du.id, username: du.username, nama: du.nama, role: du.role,
+              active: du.active, silsilahId: du.silsilahId || '', authKey: du.authKey || '',
+              passHash: '', __loginStub: true };
+          }
+        }
+        if (!u) {
           auditLogin('login-gagal', 'Login gagal — username "' + un + '" tidak ditemukan.');
           console.warn('[login] Username "' + un + '" tidak ada di APP.users. Tersedia:', (APP.users || []).map(function (x) { return x.username + ' (id:' + x.id + ', authKey:' + (x.authKey || '-') + ')'; }));
           return fail('Username tidak ditemukan.');
         }
-        if (!canLogin(u)) { auditLogin('login-gagal', 'Login gagal — akun "' + un + '" belum diizinkan / tidak tertaut / sudah wafat.'); return fail('Akun belum diizinkan Admin, belum ditautkan ke orang yang masih hidup dalam silsilah, atau pemilik akun sudah wafat.'); }
+        if (!u.__loginStub && !canLogin(u)) { auditLogin('login-gagal', 'Login gagal — akun "' + un + '" belum diizinkan / tidak tertaut / sudah wafat.'); return fail('Akun belum diizinkan Admin, belum ditautkan ke orang yang masih hidup dalam silsilah, atau pemilik akun sudah wafat.'); }
         var pwHash = sha256(password || '');
         var finishLocal = function () {
           if (u.passHash !== pwHash) { auditLogin('login-gagal', 'Login gagal — password salah untuk "' + un + '".'); return fail('Password salah.'); }
@@ -6148,7 +6164,12 @@
           ok();
         };
         if (!(FB.enabled && FB.auth)) return finishLocal();
-        firebaseLoginUser(u, password || '').then(function () {
+        // Stub (browser baru) tidak punya passHash untuk provisioning — langsung
+        // coba sign-in Auth yang sudah ada; tidak bisa membuat akun baru.
+        var authPromise = u.__loginStub
+          ? FB.auth.signInWithEmailAndPassword(authEmailFor(u), password || '')
+          : firebaseLoginUser(u, password || '');
+        authPromise.then(function () {
           localAuthBypass = false;
           currentUser = u;
           try { sessionStorage.setItem(SESSION_KEY, u.id); } catch (e) { }
@@ -6157,6 +6178,14 @@
           if (can.isSuper()) syncAllRoleIndex();
           ok();
         }).catch(function (err) {
+          if (u.__loginStub) {
+            var code = err && err.code || '';
+            if (code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential' || code === 'auth/invalid-password') {
+              return fail('Password salah, atau akun cloud belum dibuat. Login dulu sekali di perangkat yang sudah tersinkron (HP/browser biasa), lalu coba lagi di sini.');
+            }
+            console.warn('Firebase Auth login gagal:', err);
+            return fail('Login gagal. Periksa koneksi internet lalu coba lagi.');
+          }
           console.warn('Firebase Auth login gagal, fallback mode lokal:', err);
           finishLocal();
         });
@@ -8359,11 +8388,11 @@
         }).join('');
 
         return '<div class="panel">'
-          + '  <div class="panel-head"><div><h2>Koneksi Database Firebase</h2><p style="margin:0;color:var(--mute);font-size:14px">Hubungkan aplikasi ke Firebase (Firestore atau Realtime Database) agar data silsilah, anggota, iuran &amp; arisan tersinkron online antar perangkat.</p></div>'
+          + '  <div class="panel-head"><div><h2>Koneksi Database Firebase</h2><p style="margin:0;color:var(--mute);font-size:14px">Hubungkan aplikasi ke Firebase Realtime Database (RTDB) agar data silsilah, anggota, iuran &amp; arisan tersinkron online antar perangkat.</p></div>'
           + '  <span class="' + ($('#cloudPill') ? $('#cloudPill').className : 'sync-pill') + '"><span class="sync-dot"></span> ' + esc(FB.msg) + '</span></div>'
           + (!can.editPengaturan() ? '<div class="info-banner warn">Hanya Admin yang dapat mengubah konfigurasi Firebase.</div>' : '')
           + '  <form id="fbForm">'
-          + '    <div class="fld"><label for="fb_col">Nama Koleksi Firestore</label><input id="fb_col" value="' + esc(colName) + '" placeholder="paguyuban_v2"' + dis + '></div>'
+          + '    <div class="fld"><label for="fb_col">Nama Root Realtime Database</label><input id="fb_col" value="' + esc(colName) + '" placeholder="paguyuban_v2"' + dis + '></div>'
           + '    <div class="fld"><label for="fb_cfg">Tempel firebaseConfig (JSON atau objek JS dari Firebase Console)</label>'
           + '      <textarea id="fb_cfg" class="json" placeholder=\'{\n  "apiKey": "AIza...",\n  "authDomain": "proyek-anda.firebaseapp.com",\n  "projectId": "proyek-anda",\n  "storageBucket": "proyek-anda.appspot.com",\n  "messagingSenderId": "123456",\n  "appId": "1:123456:web:abc"\n}\'' + dis + '>' + esc(cfgStr) + '</textarea>'
           + '    </div>'
@@ -8380,16 +8409,16 @@
           + '  </form>'
           + '</div>'
           + '<div class="panel">'
-          + '  <h3>Panduan Singkat Setup Firebase Firestore</h3>'
+          + '  <h3>Panduan Singkat Setup Firebase Realtime Database</h3>'
           + '  <ol style="margin:8px 0 12px;padding-left:20px;font-size:14px">'
           + '    <li>Buka <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebase Console</a>, buat proyek baru (misal <b>paguyuban-keluarga</b>).</li>'
           + '    <li>Tambahkan aplikasi Web (ikon <code>&lt;/&gt;</code>) lalu salin objek <code>firebaseConfig</code>.</li>'
-          + '    <li>Buka menu <b>Build &rarr; Firestore Database &rarr; Create database</b> (pilih mode Test / sesuaikan Rules).</li>'
+          + '    <li>Pastikan <code>firebaseConfig</code> memuat <code>"databaseURL": "https://&lt;proyek&gt;-default-rtdb.&lt;region&gt;.firebasedatabase.app"</code>; buat instance <b>Realtime Database</b> di Firebase Console bila belum ada.</li>'
+          + '    <li>Publish <code>database.rules.json</code> (bukan firestore.rules) di menu Realtime Database &rarr; Rules.</li>'
           + '    <li>Tempel <code>firebaseConfig</code> di kolom atas, lalu klik <b>Simpan &amp; Hubungkan Firebase</b>, kemudian klik <b>Unggah Data Lokal ke Firebase</b> untuk pengisian awal.</li>'
-          + '    <li><b>Mode Realtime Database (RTDB)</b> — tanpa kuota harian: tambahkan <code>"engine": "rtdb"</code> dan <code>"databaseURL": "https://&lt;proyek&gt;-default-rtdb.&lt;region&gt;.firebasedatabase.app"</code> ke dalam JSON config, buat instance Realtime Database di Firebase Console, lalu publish <code>database.rules.json</code> (bukan firestore.rules) di menu Realtime Database &rarr; Rules.</li>'
           + '    <li>Jika ingin di-host online untuk semua anggota, salin kode konfigurasi di bawah ini ke variabel <code>DEFAULT_FIREBASE_CONFIG</code> di file HTML lalu deploy ke <b>Firebase Hosting</b>.</li>'
           + '  </ol>'
-          + '  <div class="code-box">' + esc('rules_version = \'2\';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /{document=**} {\n      allow read, write: if request.auth != null;\n    }\n  }\n}') + '</div>'
+          + '  <div class="code-box">' + esc('{\n  "rules": {\n    "paguyuban_v2": { ".read": "auth != null", ".write": "auth != null" }\n  }\n}') + '</div>'
           + '</div>';
       }
 
@@ -10486,9 +10515,8 @@
           try {
             var cfg = parseFirebaseConfigInput($('#fb_cfg').value);
             var col = ($('#fb_col').value || 'paguyuban_v2').trim();
-            var engine = cfg.engine === 'rtdb' ? 'rtdb' : 'firestore';
             delete cfg.engine;
-            var entry = { enabled: true, collection: col, config: cfg, engine: engine };
+            var entry = { enabled: true, collection: col, config: cfg, engine: 'rtdb' };
             localStorage.setItem(FB_CFG_KEY, JSON.stringify(entry));
             $('#fbErr').style.color = 'var(--acc)';
             $('#fbErr').textContent = 'Menghubungkan ke Firebase...';
@@ -10497,7 +10525,7 @@
               var el = $('#fbErr');
               if (el) {
                 el.style.color = ok ? 'var(--ok)' : 'var(--danger)';
-                el.textContent = ok ? ('Berhasil terhubung ke Firebase (' + (entry.engine === 'rtdb' ? 'Realtime Database' : 'Cloud Firestore') + ')!') : 'Gagal terhubung. Periksa koneksi internet, firebaseConfig, atau Security Rules.';
+                el.textContent = ok ? 'Berhasil terhubung ke Firebase (Realtime Database)!' : 'Gagal terhubung. Periksa koneksi internet, firebaseConfig, atau Security Rules.';
               }
             });
           } catch (err) {
@@ -10958,7 +10986,7 @@
             if (!uname) { $('#usErr').textContent = 'Username wajib diisi.'; return; }
             // Ganti password akun sendiri lewat form ini akan me-rotate authKey
             // tanpa bisa memperbarui password Firebase Auth -> roleIndex akun
-            // privileged bisa yatim dan semua tulisan Firestore ditolak.
+            // privileged bisa yatim dan semua tulisan database ditolak.
             // Wajib lewat menu "Ganti Password" (updatePassword, email tetap).
             if (D.key && D.key === currentUser.id && upw) { $('#usErr').textContent = 'Untuk mengganti password akun sendiri, gunakan menu Ganti Password — bukan form edit akun.'; return; }
             var dup = APP.users.find(function (x) { return x.username.toLowerCase() === uname.toLowerCase() && x.id !== D.key; });
@@ -11250,7 +11278,7 @@
           if (act === 'fb-push') {
             if (!can.editPengaturan()) return;
             pushAllToFirebase().then(function () {
-              var el = $('#fbErr'); if (el) { el.style.color = 'var(--ok)'; el.textContent = 'Seluruh data lokal berhasil diunggah ke Firestore.'; }
+              var el = $('#fbErr'); if (el) { el.style.color = 'var(--ok)'; el.textContent = 'Seluruh data lokal berhasil diunggah ke Realtime Database.'; }
             }).catch(function (err) {
               var el = $('#fbErr'); if (el) { el.style.color = 'var(--danger)'; el.textContent = err.message; }
             });
@@ -11260,7 +11288,7 @@
             if (!can.editPengaturan()) return;
             pullAllFromFirebase().then(function () {
               renderManajemen();
-              var el = $('#fbErr'); if (el) { el.style.color = 'var(--ok)'; el.textContent = 'Data terbaru berhasil dimuat dari Firestore.'; }
+              var el = $('#fbErr'); if (el) { el.style.color = 'var(--ok)'; el.textContent = 'Data terbaru berhasil dimuat dari Realtime Database.'; }
             }).catch(function (err) {
               var el = $('#fbErr'); if (el) { el.style.color = 'var(--danger)'; el.textContent = err.message; }
             });
@@ -11297,7 +11325,7 @@
             if (!can.editPengaturan()) return;
             try { localStorage.removeItem(FB_CFG_KEY); } catch (ex) { }
             clearFbUnsubs();
-            FB.enabled = false; FB.db = null; FB.rtdb = null; FB.legacyFs = null; FB.auth = null; FB.storage = null; FB.status = 'local'; FB.msg = 'Mode Lokal';
+            FB.enabled = false; FB.db = null; FB.rtdb = null; FB.auth = null; FB.storage = null; FB.status = 'local'; FB.msg = 'Mode Lokal';
             updateSyncPills();
             renderManajemen();
             return;

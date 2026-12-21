@@ -70,6 +70,10 @@ File `firestore.rules` mengimplementasikan RBAC di server:
   milik sendiri via `anggotaId`; `kasPengeluaran`/`financialTransactions` hanya
   `finance.view_all`; `auditLog` hanya `audit.view`; `users` masih terbaca semua
   akun login â€” passHash residual, lihat catatan risiko).
+- **Pengecualian**: slice `userDirectory` (daftar user TANPA passHash) boleh
+  dibaca sesi `auth != null` termasuk Anonymous — agar login di browser baru
+  (localStorage kosong) bisa menemukan akun lewat `pullLoginDirectory()` +
+  fallback `loginWith` sebelum email Auth aktif.
 - Writes dibatasi per permission; role `admin`/`superadmin` hanya bisa ditulis
   Super Admin.
 
@@ -96,9 +100,8 @@ File `firestore.rules` mengimplementasikan RBAC di server:
 
 ## Mode Realtime Database (RTDB)
 
-Aplikasi mendukung dua engine database yang dipilih lewat field `engine` di config:
-`"firestore"` (default) atau `"rtdb"`. Untuk RTDB, config JSON juga wajib berisi
-`"databaseURL": "https://<proyek>-default-rtdb.<region>.firebasedatabase.app"`.
+Aplikasi HANYA memakai Realtime Database (Firestore sudah dinonaktifkan).
+Config JSON wajib berisi `"databaseURL": "https://<proyek>-default-rtdb.<region>.firebasedatabase.app"`.
 
 - Rules yang setara ada di `database.rules.json` â€” deploy di Firebase Console â†’
   **Realtime Database â†’ Rules** (JANGAN dipasang di Firestore Rules).

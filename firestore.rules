@@ -83,7 +83,9 @@ service cloud.firestore {
 
     // ---------- Parent doc per slice ----------
     match /paguyuban_v2/{slice} {
-      allow read: if isStaff();
+      // userDirectory (tanpa passHash) boleh dibaca sesi anonymous agar login
+      // di browser baru bisa menemukan akun sebelum email Auth aktif.
+      allow read: if isStaff() || (slice == 'userDirectory' && request.auth != null);
       allow write: if
         (slice == 'settings' && (hasPerm('settings.manage') || isSuper())) ||
         (slice == 'arisan' && hasPerm('arisan.manage')) ||
@@ -92,7 +94,7 @@ service cloud.firestore {
 
       match /{sub}/{docId} {
         // ===== Baca =====
-        allow read: if isStaff() && (
+        allow read: if (slice == 'userDirectory' && request.auth != null) || (isStaff() && (
           slice == 'users' ||
           slice == 'userDirectory' ||
           slice == 'changeRequests' ||
@@ -107,7 +109,7 @@ service cloud.firestore {
           (slice == 'arisan' && hasPerm('arisan.view')) ||
           (slice == 'silsilah' && hasPerm('genealogy.view')) ||
           (slice == 'auditLog' && hasPerm('audit.view'))
-        );
+        ));
 
         // ===== Buat =====
         allow create: if request.auth != null && (
