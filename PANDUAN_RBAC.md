@@ -17,7 +17,7 @@ Migrasi otomatis dari role lama: `anggotaâ†’member`, `pengurusâ†’manag
 
 ## Permission
 
-28 permission didefinisikan di `PERMISSIONS` (index.html), dikelompokkan per domain
+29 permission didefinisikan di `PERMISSIONS` (index.html), dikelompokkan per domain
 (members, genealogy, events, organisasi, finance, arisan, users, roles, approvals, audit, settings).
 
 - Default per role ada di `ROLE_PERMISSIONS` (least privilege).
@@ -30,7 +30,9 @@ Migrasi otomatis dari role lama: `anggotaâ†’member`, `pengurusâ†’manag
 ## Approval Center
 
 Perubahan data penting **selalu** menjadi pengajuan `PENDING` di slice `changeRequests`,
-KECUALI oleh Super Admin (bypass, tetap tercatat di audit):
+KECUALI oleh Super Admin (bypass, tetap tercatat di audit) dan KECUALI perubahan
+**silsilah** oleh pemegang permission `genealogy.direct` (mis. role kustom
+"Sekretaris" — bypass hanya untuk jenis `silsilah`, `anggota` tetap approval):
 
 - Tambah/ubah/hapus **anggota** (form Manajemen â†’ Anggota)
 - Tambah/ubah/hapus **orang silsilah** (form Silsilah)
