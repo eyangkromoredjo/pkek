@@ -98,7 +98,12 @@ Firebase Console → **Realtime Database → Rules**):
   terbaca tanpa login — setara dengan slice `users` yang sudah terbaca semua
   akun login, jadi gunakan password yang kuat.
 - Writes `users`/`userDirectory` dibatasi: role `admin`/`superadmin` hanya bisa
-  ditulis Super Admin.
+  ditulis Super Admin. Pengecualian self-service: user boleh menulis doc
+  `users`/`userDirectory` miliknya sendiri (email Auth == `u-<docId>[-<authKey>]`
+  dengan authKey dari data lama) selama field privilege (`id`, `username`,
+  `nama`, `role`, `active`, `silsilahId`, `perms`) tidak berubah — dipakai
+  saat anggota mengganti password sendiri agar hash baru tersinkron ke semua
+  perangkat.
 
 ### Deploy rules
 

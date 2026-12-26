@@ -4094,7 +4094,7 @@
       var DEFAULT_PAGUYUBAN_NAME = 'PAGUYUBAN KELUARGA EYANG KROMOREDJO';
       // Stempel build — WAJIB diubah setiap rilis agar mudah dibedakan di layar
       // login (format: 'YYYY-MM-DD HH:mm').
-      var APP_BUILD = '2026-12-26 16:26';
+      var APP_BUILD = '2026-12-26 16:45';
 
       var $ = function (s) { return document.querySelector(s); };
       var $$ = function (s) { return document.querySelectorAll(s); };
@@ -7374,6 +7374,14 @@
         if (sps(p).some(function (s) { return TR[s.id] })) return 'mantu';
         return 'luar';
       }
+      // Label opsi dropdown tautan silsilah: nama + bin/binti ayah + penanda
+      // status untuk non-trah (Mantu/Angkat/Luar trah) agar nama sama mudah
+      // dibedakan.
+      function silOptionLabel(p) {
+        var s = status(p);
+        var bin = binOf(p);
+        return labelNama(p) + (bin ? ' · ' + bin : '') + (s !== 'trah' ? ' [' + ST[s] + ']' : '');
+      }
       function card(p, tags) {
         var s = status(p);
         var deceased = isDeceased(p);
@@ -10111,6 +10119,7 @@
 
       function modalAnggota(id) {
         if (!can.editAnggota()) return;
+        computeTrah();
         var a = id ? findAnggota(id) : null;
         var d = a || { nama: '', silsilahId: '', telepon: '', alamat: '', tglGabung: todayISO(), setujuIuran: true, aktif: true };
         var linkedSilsilahIds = {};
@@ -10128,7 +10137,7 @@
           return !isDeceased(p) && ((!linkedSilsilahIds[p.id] && !alreadyNamed) || p.id === d.silsilahId);
         }).sort(sortNamaPanggilan);
         var silOpts = '<option value="">— Tidak ditautkan —</option>' + eligibleSilsilah.map(function (p) {
-          return '<option value="' + p.id + '"' + (p.id === d.silsilahId ? ' selected' : '') + '>' + esc(labelNama(p)) + (p.alamat ? ' (' + esc(p.alamat) + ')' : '') + '</option>';
+          return '<option value="' + p.id + '"' + (p.id === d.silsilahId ? ' selected' : '') + '>' + esc(silOptionLabel(p)) + (p.alamat ? ' (' + esc(p.alamat) + ')' : '') + '</option>';
         }).join('');
         var nameOpts = eligibleSilsilah.map(function (p) {
           return '<option value="' + esc(p.nama) + '"' + (p.namaPanggilan ? ' label="' + esc(p.namaPanggilan) + '"' : '') + '></option>';
@@ -10204,7 +10213,7 @@
         });
         var personOptions = '<option value="">— Pilih orang hidup dalam silsilah —</option>' + livingPeople.map(function (p) {
           return '<option value="' + esc(p.id) + '"' + (p.id === d.silsilahId ? ' selected' : '') + '>'
-            + esc(p.nama) + (p.namaPanggilan ? ' (' + esc(p.namaPanggilan) + ')' : '') + '</option>';
+            + esc(silOptionLabel(p)) + '</option>';
         }).join('');
         openDlg(''
           + '<div class="dh"><div><h2>' + (u ? 'Ubah Akun Pengguna' : 'Tambah Akun Pengguna') + '</h2><p>Buat akun pribadi dan atur level serta izin login pengguna ini.</p></div><button class="x" data-close>&times;</button></div>'
