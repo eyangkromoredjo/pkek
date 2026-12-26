@@ -72,9 +72,16 @@ Firebase Console → **Realtime Database → Rules**):
 - `roleIndex/emails/_locked` mengunci bootstrap: hanya permission yang berlaku
   setelah Super Admin pertama sinkron.
 - Self-service roleIndex: user boleh menulis ulang doc `roleIndex` miliknya
-  sendiri (email Auth == doc id) selama role non-privileged dan `perms` hanya
-  berisi permission level-view — menjaga user tetap bisa sync setelah
-  `authKey` berotasi tanpa membuka eskalasi privilege.
+  sendiri (email Auth == doc id) selama role non-privileged dan `perms` tidak
+  memuat permission manage — menjaga user tetap bisa sync setelah `authKey`
+  berotasi tanpa membuka eskalasi privilege. Validasi memakai `newData` (bukan
+  `data` lama) agar update tidak bisa menambah permission. Selain itu user
+  boleh MEMBUAT doc roleIndex untuk email Auth-nya sendiri (`!data.exists()`)
+  dengan syarat: `newData.userId` menunjuk doc `users` yang ada, role
+  non-privileged, tanpa permission manage, dan `auth.token.email` cocok
+  persis dengan format `authEmailFor` (`u-<userId>[-<authKey>]@pkek.paguyuban`,
+  authKey dibaca dari doc `users`) — menutup kasus doc roleIndex yatim setelah
+  rotasi `authKey` tanpa membuka pendaftaran palsu.
 - Reads dibatasi per slice: mis. `anggota` butuh `members_view`,
   `iuranPayments` butuh `finance_view_all`/`finance_view_own`,
   `kasPengeluaran`/`financialTransactions` butuh `finance_view_all`,
@@ -94,6 +101,10 @@ Firebase Console → **Realtime Database → Rules**):
   ditulis Super Admin.
 
 ### Deploy rules
+
+> Setiap perubahan `database.rules.json` dicatat di
+> `database.rules.changelog.md` (tanggal/jam/editor) — cek tabel terakhir untuk
+> memastikan versi yang di-publish sesuai.
 
 1. Firebase Console → project `pkek2-2027` → **Realtime Database → Rules**.
 2. Paste isi `database.rules.json` → **Publish**.

@@ -80,12 +80,24 @@
     }
 
     .login-card {
+      position: relative;
       width: min(450px, 100%);
       background: var(--card);
       border: 1px solid var(--line);
       border-radius: 26px;
       padding: 28px 24px 24px;
       box-shadow: 0 18px 50px rgba(13, 148, 136, .16)
+    }
+
+    .login-stamp {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      font-size: 10px;
+      color: var(--mute);
+      opacity: .75;
+      letter-spacing: .02em;
+      user-select: none
     }
 
     .login-head {
@@ -3918,6 +3930,7 @@
   <!-- ==================== LOGIN SCREEN ==================== -->
   <section id="loginScreen" class="login-wrap">
     <div class="login-card">
+      <div class="login-stamp" id="loginStamp"></div>
       <div class="login-head">
         <div class="login-logo"><img src="logo%20PKEK.png" alt="Logo Paguyuban Keluarga Eyang Kromoredjo"></div>
         <h1 id="loginTitle">PAGUYUBAN KELUARGA EYANG KROMOREDJO</h1>
@@ -3939,6 +3952,8 @@
           </div>
           <small style="color:var(--mute)">Password awal akun Anggota: 12345678. Setelah masuk, anggota wajib membuat
             password baru.</small>
+          <small style="color:var(--mute);display:block;margin-top:4px">Akun tamu (hanya lihat publik):
+            <b>guest</b> / <b>guest123</b></small>
         </div>
         <div class="err" id="loginErr"></div>
         <button type="submit" class="btn pri" style="width:100%;margin-top:6px">Masuk Aplikasi</button>
@@ -4077,6 +4092,9 @@
       var FB_CFG_KEY = 'paguyuban-firebase-config-v1';
       var SESSION_KEY = 'paguyuban-session-v2';
       var DEFAULT_PAGUYUBAN_NAME = 'PAGUYUBAN KELUARGA EYANG KROMOREDJO';
+      // Stempel build — WAJIB diubah setiap rilis agar mudah dibedakan di layar
+      // login (format: 'YYYY-MM-DD HH:mm').
+      var APP_BUILD = '2026-12-26 16:10';
 
       var $ = function (s) { return document.querySelector(s); };
       var $$ = function (s) { return document.querySelectorAll(s); };
@@ -4620,7 +4638,15 @@
           fbAuthPullRetried = false;
           window.__fbKickRetried = false;
           if (currentUser && !localAuthBypass) logout();
-          try { if (FB.auth) FB.auth.signInAnonymously().catch(function () { }); } catch (e) { }
+          try {
+            if (FB.auth) FB.auth.signInAnonymously().catch(function () {
+              // Anonymous gagal = kemungkinan besar offline — jangan biarkan
+              // pill terus menampilkan "Firebase Aktif".
+              FB.status = 'error';
+              FB.msg = 'Firebase Offline';
+              updateSyncPills();
+            });
+          } catch (e) { }
           return;
         }
         if (fbUser.isAnonymous) { pullLoginDirectory(); return; }
@@ -4655,8 +4681,23 @@
           var kickOrRetry = function () {
             pullAllFromFirebase(true).then(function () {
               var u2 = APP.users.find(function (x) { return authEmailFor(x).toLowerCase() === email; });
+              var silReady = !!(APP.silsilah && APP.silsilah.people && APP.silsilah.people.length);
               if (u2 && canLogin(u2)) {
                 onFirebaseAuthState(fbUser);
+              } else if (u2 && !silReady) {
+                // Data silsilah belum terbaca (roleIndex/permission belum sync)
+                // sehingga canLogin TIDAK bisa diverifikasi — jangan tendang.
+                // User tetap masuk; refreshChrome menegakkan canLogin lagi
+                // otomatis begitu data silsilah tiba.
+                fbAuthPullRetried = false;
+                window.__fbKickRetried = false;
+                localAuthBypass = false;
+                if (!currentUser || currentUser.id !== u2.id) {
+                  currentUser = u2;
+                  try { sessionStorage.setItem(SESSION_KEY, u2.id); } catch (e) { }
+                }
+                startFirebaseSync();
+                showAuthOrApp();
               } else if (!window.__fbKickRetried) {
                 window.__fbKickRetried = true;
                 setTimeout(function () { fbAuthPullRetried = false; onFirebaseAuthState(fbUser); }, 2500);
@@ -4673,9 +4714,18 @@
                 setTimeout(function () { fbAuthPullRetried = false; onFirebaseAuthState(fbUser); }, 2500);
                 return;
               }
+              // Pull gagal total (jaringan/rules) — degradasi ke mode lokal
+              // daripada menendang user yang sudah lolos verifikasi password.
+              if (currentUser) {
+                fbAuthPullRetried = false;
+                window.__fbKickRetried = false;
+                localAuthBypass = true;
+                showAuthOrApp();
+                return;
+              }
               lastLoginKickMsg = 'Sinkronisasi cloud gagal setelah beberapa percobaan. Periksa koneksi internet lalu coba lagi.';
               try { if (FB.auth) FB.auth.signOut(); } catch (e) { }
-              if (currentUser) logout(); else showAuthOrApp();
+              showAuthOrApp();
             });
           };
           kickOrRetry();
@@ -5801,7 +5851,7 @@
             }
             if (FB.auth) {
               FB.status = 'cloud';
-              FB.msg = 'Menunggu login...';
+              FB.msg = 'Firebase Aktif';
               updateSyncPills();
               FB.auth.onAuthStateChanged(function (fbUser) { onFirebaseAuthState(fbUser); });
             } else {
@@ -6069,6 +6119,19 @@
         return !!(person && (person.wafat || person.meninggal === true || person.meninggal === 'true'));
       }
 
+      // true HANYA bila user ditemukan di APP.users dan dinyatakan invalid
+      // berdasarkan data yang benar-benar terbaca: nonaktif, atau (saat data
+      // silsilah sudah termuat) orangnya wafat/dihapus. Bila users/silsilah
+      // belum termuat, return false — jangan tendang user yang belum bisa
+      // diverifikasi (mis. roleIndex cloud belum sempat sync).
+      function sessionDefinitelyInvalid(u) {
+        var fresh = u && APP.users.find(function (x) { return x.id === u.id; });
+        if (!fresh) return false;
+        if (fresh.active === false) return true;
+        var silReady = !!(APP.silsilah && APP.silsilah.people && APP.silsilah.people.length);
+        return silReady ? !canLogin(fresh) : false;
+      }
+
       function deactivateDeceasedUserAccounts() {
         var people = APP.silsilah && Array.isArray(APP.silsilah.people) ? APP.silsilah.people : [];
         var deceasedIds = {};
@@ -6272,8 +6335,23 @@
             rb.textContent = roleLabel(currentUser.role);
             rb.className = 'role-badge ' + currentUser.role;
           } else {
-            currentUser = null;
-            try { sessionStorage.removeItem(SESSION_KEY); } catch (e) { }
+            // Hanya tendang bila sistem YAKIN akun invalid: nonaktif, atau
+            // orang silsilahnya wafat/dihapus dengan data silsilah yang SUDAH
+            // terbaca. Bila APP.silsilah masih kosong (slice ditolak rules
+            // karena roleIndex belum sync), canLogin tidak bisa diverifikasi —
+            // degradasi ke mode lokal, penegakan diulang saat data tiba.
+            var silReady = !!(APP.silsilah && APP.silsilah.people && APP.silsilah.people.length);
+            // Tendang hanya bila user DITEMUKAN di data terbaru dan dinyatakan
+            // invalid: nonaktif, atau (data silsilah sudah terbaca dan) orang
+            // silsilahnya wafat/dihapus. fresh undefined / silsilah kosong =
+            // data belum lengkap → jangan tendang.
+            var definitelyInvalid = !!fresh && (fresh.active === false || (silReady && !canLogin(fresh)));
+            if (!definitelyInvalid) {
+              // tidak bisa verifikasi — biarkan sesi berjalan
+            } else {
+              currentUser = null;
+              try { sessionStorage.removeItem(SESSION_KEY); } catch (e) { }
+            }
           }
         }
         $$('.nav-btn').forEach(function (b) {
@@ -7756,7 +7834,7 @@
         });
         auditSilsilah(action, p, '');
         saveSilsilah();
-        if (currentUser && !canLogin(currentUser)) { logout(); return; }
+        if (currentUser && sessionDefinitelyInvalid(currentUser)) { logout(); return; }
         renderSilsilah(); detail(p.id);
       }
       function delSilsilah(id) {
@@ -7778,7 +7856,7 @@
         S.marriages = S.marriages.filter(function (m) { return m.a !== id && m.b !== id });
         S.people = S.people.filter(function (x) { return x.id !== id });
         saveSilsilah();
-        if (currentUser && !canLogin(currentUser)) { logout(); return; }
+        if (currentUser && sessionDefinitelyInvalid(currentUser)) { logout(); return; }
         renderSilsilah(); closeDlg();
       }
       function dataDlg() {
@@ -10286,6 +10364,19 @@
 
       $('#loginForm').addEventListener('submit', function (e) {
         e.preventDefault();
+        var unGuest = String($('#loginUser').value || '').trim().toLowerCase();
+        if (unGuest === 'guest') {
+          if ($('#loginPass').value === 'guest123') {
+            $('#loginErr').textContent = '';
+            $('#loginPass').value = '';
+            guestMode = true;
+            PUB_DATA = null;
+            showGate();
+          } else {
+            $('#loginErr').textContent = 'Password tamu salah.';
+          }
+          return;
+        }
         var btn = this.querySelector('button[type="submit"], button.pri');
         var oldLabel = btn ? btn.textContent : '';
         if (btn) { btn.disabled = true; btn.textContent = 'Memproses...'; }
@@ -11102,7 +11193,7 @@
             if (newAuthEmailU !== oldAuthEmailU) deleteRoleIndexEmail(oldAuthEmailU);
             if (can.isSuper()) syncAllRoleIndex();
             powerPushAll();
-            if (currentUser && !canLogin(APP.users.find(function (x) { return x.id === currentUser.id; }))) return logout();
+            if (currentUser && sessionDefinitelyInvalid(currentUser)) return logout();
             closeDlg();
             if (D.key && (useMemberDefaultPassword || upw)) notifyPasswordChanged('Password akun ' + uo.username + ' berhasil diubah.');
             renderManajemen(); return;
@@ -11714,7 +11805,7 @@
             APP.silsilah = S;
             auditSilsilah('import', null, 'Data silsilah dipulihkan dari cadangan');
             saveSilsilah();
-            if (currentUser && !canLogin(currentUser)) { logout(); return }
+            if (currentUser && sessionDefinitelyInvalid(currentUser)) { logout(); return }
             renderSilsilah(); closeDlg();
           } catch (x) { $('#jerr').style.color = '#b3261e'; $('#jerr').textContent = 'Format tidak valid. Pastikan teks berasal dari tombol Salin.' }
           return;
@@ -13187,6 +13278,8 @@
       }
 
       /* ---------- Boot ---------- */
+      var __stampEl = $('#loginStamp');
+      if (__stampEl) __stampEl.textContent = 'update ' + APP_BUILD;
       // Sweep hanya berarti di klien Super Admin (saat boot currentUser masih
       // null → false; sweep sesungguhnya terjadi di applyRemoteSlice pasca-login).
       var startupPasswordChanged = can.isSuper() ? applyMemberDefaultPassword(APP.users) : false;
