@@ -4614,6 +4614,7 @@
         });
       }
       var fbAuthPullRetried = false;
+      var lastLoginKickMsg = '';
       function onFirebaseAuthState(fbUser) {
         if (!fbUser) {
           fbAuthPullRetried = false;
@@ -4660,8 +4661,11 @@
                 window.__fbKickRetried = true;
                 setTimeout(function () { fbAuthPullRetried = false; onFirebaseAuthState(fbUser); }, 2500);
               } else {
+                lastLoginKickMsg = u2
+                  ? 'Login ditolak: akun nonaktif atau tertaut ke anggota silsilah yang sudah wafat / tidak ditemukan. Hubungi Super Admin.'
+                  : 'Login ditolak: akun tidak ditemukan di data cloud. Hubungi Super Admin.';
                 try { if (FB.auth) FB.auth.signOut(); } catch (e) { }
-                if (currentUser) logout();
+                if (currentUser) logout(); else showAuthOrApp();
               }
             }).catch(function () {
               if (!window.__fbKickRetried) {
@@ -4669,14 +4673,16 @@
                 setTimeout(function () { fbAuthPullRetried = false; onFirebaseAuthState(fbUser); }, 2500);
                 return;
               }
+              lastLoginKickMsg = 'Sinkronisasi cloud gagal setelah beberapa percobaan. Periksa koneksi internet lalu coba lagi.';
               try { if (FB.auth) FB.auth.signOut(); } catch (e) { }
-              if (currentUser) logout();
+              if (currentUser) logout(); else showAuthOrApp();
             });
           };
           kickOrRetry();
         } else {
+          lastLoginKickMsg = 'Sesi cloud berakhir atau akun tidak dikenali. Silakan login ulang.';
           try { if (FB.auth) FB.auth.signOut(); } catch (e) { }
-          if (currentUser) logout();
+          if (currentUser) logout(); else showAuthOrApp();
         }
       }
 
@@ -4833,7 +4839,10 @@
             APP.users = docData.items;
             migrateUserRoles(APP.users);
             rebuildUserDirectory();
-            defaultPasswordChanged = applyMemberDefaultPassword(APP.users);
+            // Sweep password default HANYA di klien Super Admin: tiap klien
+            // me-rotate authKey secara acak → email Auth & roleIndex jadi beda
+            // per perangkat → user dilempar ke login + doc roleIndex yatim.
+            defaultPasswordChanged = can.isSuper() ? applyMemberDefaultPassword(APP.users) : false;
           }
           else if (slice === 'aturan' && Array.isArray(docData.items)) {
             APP.aturan = docData.items;
@@ -6252,7 +6261,11 @@
         updateSyncPills();
         if (currentUser) {
           var fresh = APP.users.find(function (x) { return x.id === currentUser.id; });
-          if (canLogin(fresh)) {
+          // Stub pasca-login (browser baru/belum pull): jangan bunuh sesi hanya
+          // karena APP.users belum memuat user — pullAll akan mengisinya.
+          if (!fresh && currentUser.__loginStub) {
+            // biarkan — tunggu sinkronisasi
+          } else if (canLogin(fresh)) {
             currentUser = fresh;
             $('#curUserName').textContent = currentUser.nama;
             var rb = $('#curUserRole');
@@ -6277,7 +6290,8 @@
         if (!currentUser) {
           $('#loginScreen').hidden = false;
           $('#appShell').hidden = true;
-          $('#loginErr').textContent = '';
+          $('#loginErr').textContent = lastLoginKickMsg || '';
+          lastLoginKickMsg = '';
           refreshChrome();
         } else {
           $('#loginScreen').hidden = true;
@@ -13173,7 +13187,9 @@
       }
 
       /* ---------- Boot ---------- */
-      var startupPasswordChanged = applyMemberDefaultPassword(APP.users);
+      // Sweep hanya berarti di klien Super Admin (saat boot currentUser masih
+      // null → false; sweep sesungguhnya terjadi di applyRemoteSlice pasca-login).
+      var startupPasswordChanged = can.isSuper() ? applyMemberDefaultPassword(APP.users) : false;
       var startupAccountsRevoked = deactivateDeceasedUserAccounts();
       if (startupPasswordChanged || startupAccountsRevoked) saveLocalOnly();
       restoreSession();
