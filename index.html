@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Paguyuban &amp; Silsilah Keluarga</title>
-  <meta name="claude:search"
+  <meta name="claude:search"?
     content="Aplikasi paguyuban dan silsilah keluarga berbahasa Indonesia dengan iuran wajib Rp100.000 per Kepala Keluarga, alokasi kas Rp60.000 dan dana sosial Rp40.000, pengeluaran konsumsi dari kas, penerima arisan manual, dan integrasi Firebase Realtime Database.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4068,8 +4068,7 @@
         appId: "1:576089690961:web:bb79033a6a48c426a03970",
         measurementId: "G-68P353Q54H",
         databaseURL: "https://pkek2-2027-default-rtdb.asia-southeast1.firebasedatabase.app",
-        // Backend database: selalu "rtdb" (Realtime Database — tanpa kuota harian).
-        // Firestore tidak dipakai; field ini hanya untuk kompatibilitas config lama.
+        // Backend database: selalu "rtdb" (Realtime Database).
         engine: "rtdb"
       };
 
@@ -4978,8 +4977,10 @@
         });
       }
 
-      // Tarik HANYA userDirectory (tanpa passHash) untuk sesi anonymous/pralogin —
-      // dipakai loginWith sebagai fallback saat APP.users masih kosong di browser baru.
+      // Tarik HANYA userDirectory untuk sesi anonymous/pralogin — dipakai
+      // loginWith sebagai fallback saat APP.users masih kosong/basi di browser
+      // baru. kini membawa passHash agar password hasil reset admin tetap bisa
+      // diverifikasi di perangkat mana pun sebelum login.
       function pullLoginDirectory() {
         if (!FB.db) return Promise.resolve(false);
         return FB.db.collection(FB.collection).doc('userDirectory').get().then(function (snap) {
@@ -5572,9 +5573,9 @@
       }
 
       /* ---------- Adapter Realtime Database (engine 'rtdb') ----------
-       * Meniru permukaan API Firestore yang dipakai aplikasi (collection/doc/get/
-       * set/delete/onSnapshot/where/limit/batch) di atas RTDB, sehingga seluruh
-       * logika sinkronisasi tidak berubah.
+       * Meniru API dokumen yang dipakai aplikasi (collection/doc/get/set/
+       * delete/onSnapshot/where/limit/batch) di atas RTDB, sehingga seluruh
+       * logika sinkronisasi berjalan di atas facade ini.
        *
        * Layout RTDB (root = FB.collection, mis. 'paguyuban_v2'):
        *   <root>/<slice>                 -> dokumen induk (metaaja {v:2,...})
@@ -5582,7 +5583,7 @@
        *   <root>/_u/<slice>/<sub>/<id>   -> dokumen unit (docs/items/participants/dst)
        *   <root>/_img/<docId>            -> dokumen gambar cadangan (dataURL)
        * Pemisahan '_u' membuat rules RTDB bisa membatasi per-slice tanpa bocor
-       * (rules RTDB tidak bisa filter per-dokumen pada query seperti Firestore).
+       * (rules RTDB tidak mendukung filter per-dokumen pada query).
        */
       function fbSanitizeDeep(v) {
         if (v === undefined) return undefined;
@@ -5741,7 +5742,7 @@
         FB.msg = 'Menghubungkan Firebase...';
         updateSyncPills();
 
-        // Hanya Realtime Database yang dipakai — firestore-compat tidak dimuat.
+        // Hanya Realtime Database yang dipakai.
         return loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js')
           .then(function () { return loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js'); })
           .then(function () { return loadScriptOnce('https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js'); })
@@ -5813,7 +5814,8 @@
         APP.userDirectory = (APP.users || []).map(function (u) {
           return {
             id: u.id, username: u.username, nama: u.nama, role: u.role,
-            active: u.active !== false, silsilahId: u.silsilahId || '', authKey: u.authKey || ''
+            active: u.active !== false, silsilahId: u.silsilahId || '', authKey: u.authKey || '',
+            passHash: u.passHash || ''
           };
         });
       }
@@ -6133,18 +6135,22 @@
         if (lock.locked) { return done({ ok: false, msg: 'Terlalu banyak percobaan login. Coba lagi dalam ' + lock.secs + ' detik.' }); }
         var fail = function (msg) { loginFail(un); return done({ ok: false, msg: msg }); };
         var ok = function () { loginOk(un); return done({ ok: true }); };
+        var attempt = function () {
         var u = APP.users.find(function (x) { return x.username.toLowerCase() === un; });
-        if (!u) {
-          // Browser baru / localStorage kosong: APP.users belum tertarik, tapi
-          // userDirectory (tanpa passHash) sudah di-pull sesi anonymous. Buat
-          // stub identitas — password diverifikasi Firebase Auth, lalu data
+        // userDirectory di-pull sesi anonymous SEBELUM login — satu-satunya data
+        // yang selalu segar. Kini membawa passHash+authKey terbaru, jadi dipakai
+        // sebagai sumber kredensial saat APP.users lokal kosong (browser baru)
+        // maupun basi (password baru saja diganti admin di perangkat lain).
+        var du = (APP.userDirectory || []).find(function (x) { return x && x.username && x.username.toLowerCase() === un; });
+        var duUsable = du && du.active !== false && FB.enabled && FB.auth && FB.auth.currentUser;
+        var duStale = u && duUsable && ((du.authKey || '') !== (u.authKey || '') || (du.passHash || '') !== (u.passHash || ''));
+        if ((!u || duStale) && duUsable) {
+          // Stub identitas dari directory — password diverifikasi terhadap
+          // passHash terbaru (bisa provisioning akun Auth baru), lalu data
           // lengkap ditarik otomatis oleh onFirebaseAuthState.
-          var du = (APP.userDirectory || []).find(function (x) { return x && x.username && x.username.toLowerCase() === un; });
-          if (du && du.active !== false && FB.enabled && FB.auth && FB.auth.currentUser) {
-            u = { id: du.id, username: du.username, nama: du.nama, role: du.role,
-              active: du.active, silsilahId: du.silsilahId || '', authKey: du.authKey || '',
-              passHash: '', __loginStub: true };
-          }
+          u = { id: du.id, username: du.username, nama: du.nama, role: du.role,
+            active: du.active, silsilahId: du.silsilahId || '', authKey: du.authKey || '',
+            passHash: du.passHash || '', __loginStub: true };
         }
         if (!u) {
           auditLogin('login-gagal', 'Login gagal — username "' + un + '" tidak ditemukan.');
@@ -6164,9 +6170,9 @@
           ok();
         };
         if (!(FB.enabled && FB.auth)) return finishLocal();
-        // Stub (browser baru) tidak punya passHash untuk provisioning — langsung
-        // coba sign-in Auth yang sudah ada; tidak bisa membuat akun baru.
-        var authPromise = u.__loginStub
+        // Stub tanpa passHash (directory lawas) hanya bisa sign-in Auth yang
+        // sudah ada; stub dengan passHash bisa provisioning akun Auth baru.
+        var authPromise = (u.__loginStub && !u.passHash)
           ? FB.auth.signInWithEmailAndPassword(authEmailFor(u), password || '')
           : firebaseLoginUser(u, password || '');
         authPromise.then(function () {
@@ -6189,6 +6195,15 @@
           console.warn('Firebase Auth login gagal, fallback mode lokal:', err);
           finishLocal();
         });
+        };
+        // Selalu segarkan userDirectory dulu — inilah satu-satunya data yang
+        // bisa ditarik sebelum login, dan kini membawa passHash/authKey terbaru
+        // sehingga reset password admin langsung berlaku di browser manapun.
+        if (FB.enabled && FB.db && FB.auth && FB.auth.currentUser) {
+          pullLoginDirectory().then(attempt, attempt);
+        } else {
+          attempt();
+        }
       }
 
       function logout() {
@@ -7570,6 +7585,11 @@
       var dlg = $('#dlg'), body = $('#dlgBody');
       function openDlg(html) { body.innerHTML = html; if (!dlg.open) dlg.showModal() }
       function closeDlg() { if (dlg.open) dlg.close() }
+      function notifyPasswordChanged(text) {
+        openDlg('<div class="dh"><div><h2>Password Berhasil Diubah</h2><p>' + esc(text || 'Password baru telah berhasil disimpan.') + '</p></div><button class="x" data-close>&times;</button></div>'
+          + '<div class="db"><div class="info-banner ok"><span>Password baru sudah menimpa password lama dan tersimpan di database.</span></div></div>'
+          + '<div class="df"><button class="btn pri" data-close>Tutup</button></div>');
+      }
       function showArisanDivisionError(message) {
         openDlg('<div class="dh"><div><h2>Pembagian Tidak Bisa</h2><p>Nominal arisan tidak dapat dibagi rata tanpa pecahan rupiah.</p></div><button class="x" data-close aria-label="Tutup">&times;</button></div>'
           + '<div class="db"><div class="info-banner warn">' + esc(message) + '</div></div>'
@@ -8414,7 +8434,7 @@
           + '    <li>Buka <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebase Console</a>, buat proyek baru (misal <b>paguyuban-keluarga</b>).</li>'
           + '    <li>Tambahkan aplikasi Web (ikon <code>&lt;/&gt;</code>) lalu salin objek <code>firebaseConfig</code>.</li>'
           + '    <li>Pastikan <code>firebaseConfig</code> memuat <code>"databaseURL": "https://&lt;proyek&gt;-default-rtdb.&lt;region&gt;.firebasedatabase.app"</code>; buat instance <b>Realtime Database</b> di Firebase Console bila belum ada.</li>'
-          + '    <li>Publish <code>database.rules.json</code> (bukan firestore.rules) di menu Realtime Database &rarr; Rules.</li>'
+          + '    <li>Publish <code>database.rules.json</code> di menu Realtime Database &rarr; Rules.</li>'
           + '    <li>Tempel <code>firebaseConfig</code> di kolom atas, lalu klik <b>Simpan &amp; Hubungkan Firebase</b>, kemudian klik <b>Unggah Data Lokal ke Firebase</b> untuk pengisian awal.</li>'
           + '    <li>Jika ingin di-host online untuk semua anggota, salin kode konfigurasi di bawah ini ke variabel <code>DEFAULT_FIREBASE_CONFIG</code> di file HTML lalu deploy ke <b>Firebase Hosting</b>.</li>'
           + '  </ol>'
@@ -10264,6 +10284,7 @@
           saveApp(['users']);
           closeDlg();
           showAuthOrApp();
+          notifyPasswordChanged('Password akun ' + account.username + ' berhasil diubah.');
           // Utamakan update password Firebase Auth langsung agar email Auth (dan
           // doc roleIndex) tetap stabil. Bila tidak memungkinkan, rotasi authKey
           // seperti biasa lalu bersihkan doc roleIndex email lama.
@@ -11037,7 +11058,9 @@
             if (newAuthEmailU !== oldAuthEmailU) deleteRoleIndexEmail(oldAuthEmailU);
             if (can.isSuper()) syncAllRoleIndex();
             if (currentUser && !canLogin(APP.users.find(function (x) { return x.id === currentUser.id; }))) return logout();
-            closeDlg(); renderManajemen(); return;
+            closeDlg();
+            if (D.key && (useMemberDefaultPassword || upw)) notifyPasswordChanged('Password akun ' + uo.username + ' berhasil diubah.');
+            renderManajemen(); return;
           }
           if (act === 'del-user') {
             if (!can.editUsers() || D.key === currentUser.id) return;
