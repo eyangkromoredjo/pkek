@@ -4094,7 +4094,7 @@
       var DEFAULT_PAGUYUBAN_NAME = 'PAGUYUBAN KELUARGA EYANG KROMOREDJO';
       // Stempel build — WAJIB diubah setiap rilis agar mudah dibedakan di layar
       // login (format: 'YYYY-MM-DD HH:mm').
-      var APP_BUILD = '2026-12-26 16:10';
+      var APP_BUILD = '2026-12-26 16:26';
 
       var $ = function (s) { return document.querySelector(s); };
       var $$ = function (s) { return document.querySelectorAll(s); };
@@ -7703,8 +7703,9 @@
 
       /* ---------- Dialogs ---------- */
       var dlg = $('#dlg'), body = $('#dlgBody');
+      var pwdForceOpen = false;
       function openDlg(html) { body.innerHTML = html; if (!dlg.open) dlg.showModal() }
-      function closeDlg() { if (dlg.open) dlg.close() }
+      function closeDlg() { pwdForceOpen = false; if (dlg.open) dlg.close() }
       function notifyPasswordChanged(text) {
         openDlg('<div class="dh"><div><h2>Password Berhasil Diubah</h2><p>' + esc(text || 'Password baru telah berhasil disimpan.') + '</p></div><button class="x" data-close>&times;</button></div>'
           + '<div class="db"><div class="info-banner ok"><span>Password baru sudah menimpa password lama dan tersimpan di database.</span></div></div>'
@@ -7715,8 +7716,8 @@
           + '<div class="db"><div class="info-banner warn">' + esc(message) + '</div></div>'
           + '<div class="df"><button class="btn pri" data-close>Tutup</button></div>');
       }
-      dlg.addEventListener('click', function (e) { if (e.target === dlg && !(currentUser && currentUser.passwordChangeRequired)) closeDlg() });
-      dlg.addEventListener('cancel', function (e) { if (currentUser && currentUser.passwordChangeRequired) e.preventDefault() });
+      dlg.addEventListener('click', function (e) { if (e.target === dlg && !pwdForceOpen && !(currentUser && currentUser.passwordChangeRequired)) closeDlg() });
+      dlg.addEventListener('cancel', function (e) { if (pwdForceOpen || (currentUser && currentUser.passwordChangeRequired)) e.preventDefault() });
 
       function names(items) { return items.length ? '<div class="rl">' + items.map(function (x) { return '<button data-id="' + x.p.id + '">' + esc(x.p.nama) + (x.note ? ' <small>' + esc(x.note) + '</small>' : '') + '</button>' }).join('') + '</div>' : '<span style="color:var(--mute)">—</span>' }
       function almText(p) { return p.gender === 'L' ? 'Almarhum' : 'Almarhumah' }
@@ -10242,6 +10243,7 @@
       function modalOwnPassword(required) {
         if (!currentUser) return;
         var force = !!required;
+        pwdForceOpen = force;
         openDlg('<div class="dh"><div><h2>' + (force ? 'Ganti Password Awal' : 'Ganti Password') + '</h2><p>' + esc(passwordGreeting()) + '</p><p>' + (force ? 'Untuk melanjutkan, ganti passwordmu dulu ya.' : 'Gunakan password pribadi yang tidak mudah ditebak.') + '</p></div>' + (force ? '' : '<button class="x" data-close>&times;</button>') + '</div>'
           + '<form id="passwordForm" class="db" autocomplete="off">'
           + '  <div class="fld"><label for="pw_current">Password saat ini *</label><div class="pw-wrap"><input id="pw_current" type="password" required autocomplete="current-password"><button type="button" class="pw-toggle">Lihat</button></div></div>'
@@ -10783,7 +10785,10 @@
           if (!currentUser) return;
           if (act === 'logout') return logout();
           if (act === 'cancel-required-password') {
-            if (!currentUser.passwordChangeRequired) return closeDlg();
+            // Labelnya "Batal (Keluar)" — harus SELALU logout. Jangan pakai
+            // closeDlg(): flag passwordChangeRequired bisa sudah berubah oleh
+            // data remote yang masuk, yang membuat user lolos tetap di aplikasi
+            // dengan password lama.
             return logout();
           }
           if (act === 'change-password') return modalOwnPassword(false);
