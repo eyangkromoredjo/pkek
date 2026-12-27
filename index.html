@@ -954,6 +954,18 @@
       overflow-x: hidden
     }
 
+    .arisan-roster-scroll {
+      max-height: 320px;
+      overflow-y: auto
+    }
+
+    .arisan-roster-scroll thead th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background: #fff
+    }
+
     table.tbl.arisan-roster-table {
       min-width: 0;
       width: 100%;
@@ -4094,7 +4106,7 @@
       var DEFAULT_PAGUYUBAN_NAME = 'PAGUYUBAN KELUARGA EYANG KROMOREDJO';
       // Stempel build — WAJIB diubah setiap rilis agar mudah dibedakan di layar
       // login (format: 'YYYY-MM-DD HH:mm').
-      var APP_BUILD = '2026-12-26 16:45';
+      var APP_BUILD = '2026-12-27 11:00';
 
       var $ = function (s) { return document.querySelector(s); };
       var $$ = function (s) { return document.querySelectorAll(s); };
@@ -8653,18 +8665,30 @@
       /* ==================== ARISAN MODULE ==================== */
       function modalArisanAddParticipants() {
         if (!can.editArisanSettings() || APP.arisan.drawn) return;
+        computeTrah();
         var candidates = arisanParticipantCandidates().filter(function (candidate) {
           return !!candidate.silsilahId && !candidate.existingOnly;
-        });
-        var rows = candidates.map(function (candidate) {
-          var person = P(candidate.silsilahId);
-          var family = candidate.households && candidate.households.length ? candidate.households.join(', ') : '';
-          var detail = [person && person.alamat, family ? 'Keluarga anggota aktif: ' + family : ''].filter(Boolean).join(' · ');
-          return '<div class="item-box" style="align-items:center"><span style="display:flex;flex-direction:column;gap:2px"><b>' + esc(candidate.nama) + '</b><small style="color:var(--mute)">' + esc(detail || '') + '</small><input class="ar-add-name" data-person-id="' + esc(candidate.silsilahId) + '" maxlength="100" placeholder="Nama pilihan / nama hoki (opsional)" aria-label="Nama pilihan untuk ' + esc(candidate.nama) + '" style="margin-top:5px;border:1px solid var(--line);border-radius:8px;padding:7px"></span><span style="display:flex;align-items:center;gap:8px;white-space:nowrap"><span>Jumlah tiket</span><input class="ar-add-count" type="number" min="0" max="100" value="0" data-person-id="' + esc(candidate.silsilahId) + '" aria-label="Jumlah tiket untuk ' + esc(candidate.nama) + '" style="width:82px;border:1px solid var(--line);border-radius:8px;padding:7px"></span></div>';
+        }).map(function (candidate) {
+          return { candidate: candidate, person: P(candidate.silsilahId) };
+        }).filter(function (item) { return !!item.person; })
+          .sort(function (a, b) { return sortNamaPanggilan(a.person, b.person); });
+        var options = candidates.map(function (item) {
+          var p = item.person;
+          var st = status(p);
+          var lbl = labelNama(p) + (binOf(p) ? ' ' + binOf(p) : '') + (st !== 'trah' ? ' [' + ST[st] + ']' : '') + (p.alamat ? ' (' + p.alamat + ')' : '');
+          return '<option value="' + esc(item.candidate.silsilahId) + '">' + esc(lbl) + '</option>';
         }).join('');
-        openDlg('<div class="dh"><div><h2>Tambah Peserta Arisan</h2><p>Pilih nama dari silsilah A“Z. Masukkan jumlah tiket untuk nama berulang dan isi nama pilihan bila ingin memakai nama hoki.</p></div><button class="x" data-close aria-label="Tutup">&times;</button></div>'
-          + '<div class="db"><div class="list-cards" style="max-height:55vh;overflow:auto">' + (rows || '<div class="empty"><h3>Belum ada nama yang memenuhi syarat</h3><p>Tautkan anggota aktif ke silsilah untuk menampilkan pasangan dan anak sebagai kandidat.</p></div>') + '</div><div class="err" id="arisanAddErr"></div></div>'
-          + '<div class="df"><button class="btn" data-close>Batal</button><button class="btn pri" data-act="add-arisan-participants">Tambahkan &amp; Buat Kunci</button></div>');
+        openDlg('<div class="dh"><div><h2>Tambah Peserta Arisan</h2><p>Pilih nama dari silsilah (nama panggilan + bin/binti ayah), isi jumlah tiket dan nama pilihan (opsional), lalu tekan Tambah ke Daftar — nama masuk sebagai baris baru pada tabel. Tekan Simpan Peserta untuk menyimpan semuanya.</p></div><button class="x" data-close aria-label="Tutup">&times;</button></div>'
+          + '<div class="db">'
+          + '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Nama peserta</th><th>Tiket</th><th>Nama pilihan</th><th></th></tr></thead><tbody id="arAddRows"><tr id="arAddEmpty"><td colspan="4" style="text-align:center;color:var(--mute)">Belum ada peserta — tambahkan lewat formulir di bawah.</td></tr></tbody></table></div>'
+          + '<div class="row3" style="margin-top:14px">'
+          + '  <div class="fld"><label for="arAddPerson">Nama dari silsilah</label><select id="arAddPerson">' + options + '</select></div>'
+          + '  <div class="fld"><label for="arAddCount">Jumlah tiket</label><input id="arAddCount" type="number" min="1" max="100" value="1"></div>'
+          + '  <div class="fld"><label for="arAddCustom">Nama pilihan / hoki (opsional)</label><input id="arAddCustom" maxlength="100" placeholder="Kosongkan = pakai nama asli"></div>'
+          + '</div>'
+          + '<div style="margin-top:10px"><button class="btn pri sm" data-act="ar-add-row">+ Tambah ke Daftar</button></div>'
+          + '<div class="err" id="arisanAddErr"></div></div>'
+          + '<div class="df"><button class="btn" data-close>Batal</button><button class="btn pri" data-act="add-arisan-participants">Simpan Peserta</button></div>');
       }
 
       function modalEditArisanParticipant(id) {
@@ -8756,13 +8780,14 @@
           + '  </form>'
           + '</div>';
 
+        var canEditRoster = canEditSet && !ar.drawn;
         var participantRows = validPeserta.map(function (participant) {
-          return '<tr><td><span class="tag-pill">' + esc(participant.drawKey || '—') + '</span></td><td class="arisan-roster-name"><b>' + esc(arisanParticipantLabel(participant)) + '</b></td><td>' + (canEditSet && !ar.drawn ? '<div class="arisan-roster-actions"><button class="btn sm" data-act="edit-arisan-participant" data-key="' + esc(participant.id) + '">Ubah Nama</button><button class="btn sm danger" data-act="remove-arisan-participant" data-key="' + esc(participant.id) + '">Hapus</button></div>' : '') + '</td></tr>';
+          return '<tr><td><span class="tag-pill">' + esc(participant.drawKey || '—') + '</span></td><td class="arisan-roster-name"><b>' + esc(arisanParticipantLabel(participant)) + '</b></td><td>' + (canEditRoster ? '<div class="arisan-roster-actions"><button class="btn sm" data-act="edit-arisan-participant" data-key="' + esc(participant.id) + '">Ubah Nama</button><button class="btn sm danger" data-act="remove-arisan-participant" data-key="' + esc(participant.id) + '">Hapus</button></div>' : '') + '</td></tr>';
         }).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--mute)">Belum ada peserta arisan. Tambahkan nama dari silsilah.</td></tr>';
         h += '<details class="panel arisan-collapse" data-arisan-card="participants"' + (arisanCardOpen.participants ? ' open' : '') + '><summary><h2>Daftar Peserta &amp; Kunci Nama (' + validPeserta.length + ' tiket)</h2><p>Ketuk untuk melihat dan mengelola peserta.</p></summary>'
           + '<div class="arisan-collapse-body">'
-          + (canEditSet && !ar.drawn ? '<div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="btn pri sm" data-act="modal-arisan-add">+ Tambah Anggota</button></div>' : '')
-          + '<div class="tbl-wrap arisan-roster-wrap"><table class="tbl arisan-roster-table"><thead><tr><th>Kunci nama</th><th>Nama peserta</th><th>Aksi</th></tr></thead><tbody>' + participantRows + '</tbody></table></div></div></details>';
+          + (canEditRoster ? '<div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="btn pri sm" data-act="modal-arisan-add">+ Tambah Anggota</button></div>' : '')
+          + '<div class="tbl-wrap arisan-roster-wrap arisan-roster-scroll"><table class="tbl arisan-roster-table"><thead><tr><th>Kunci nama</th><th>Nama peserta</th><th>Aksi</th></tr></thead><tbody>' + participantRows + '</tbody></table></div></div></details>';
 
         if (!ar.drawn) {
           var winnerDisabled = can.drawArisan() && pembagianHabis ? '' : ' disabled';
@@ -9359,7 +9384,7 @@
             var sourceLabel = item.sumber === 'konsumsi' ? 'Konsumsi: ' : item.sumber === 'iuran' ? 'Iuran: ' : '';
             var kategoriTag = item.kategori ? ' <span class="tag-pill">' + esc(item.kategori) + '</span>' : '';
             var ledgerDate = item.sumber === 'iuran' ? monthLabelShort(item.periode) : tglShort(item.tanggal) || '—';
-            return '<tr><td>' + esc(ledgerDate) + '</td><td>' + (item.dana === 'dansos' ? 'Dana sosial' : 'Kas') + '</td><td><span class="tag-pill ' + (isIncome ? 'ok' : 'warn') + '">' + (isIncome ? 'Masuk' : 'Keluar') + '</span></td><td>' + sourceLabel + esc(item.keterangan || (item.sumber === 'konsumsi' ? 'Pengeluaran konsumsi' : '—')) + kategoriTag + (txId ? ' <small style="color:var(--mute)">ID: ' + esc(txId) + '</small>' : '') + (riwayatCount ? ' <small style="color:var(--mute)">(riwayat ' + riwayatCount + 'x)</small>' : '') + (extraBtns ? '<div class="no-print" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">' + extraBtns + '</div>' : '') + '</td><td>' + rp(item.nominal) + '</td><td>' + recordedBy + '</td>' + actions + '</tr>';
+            return '<tr><td>' + esc(ledgerDate) + '</td><td>' + (item.dana === 'dansos' ? 'Dana sosial' : 'Kas') + '</td><td><span class="tag-pill ' + (isIncome ? 'ok' : 'warn') + '">' + (isIncome ? 'Masuk' : 'Keluar') + '</span></td><td>' + sourceLabel + esc(item.keterangan || (item.sumber === 'konsumsi' ? 'Pengeluaran konsumsi' : '—')) + kategoriTag + (riwayatCount ? ' <small style="color:var(--mute)">(riwayat ' + riwayatCount + 'x)</small>' : '') + (extraBtns ? '<div class="no-print" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">' + extraBtns + '</div>' : '') + '</td><td>' + rp(item.nominal) + '</td><td>' + recordedBy + '</td>' + actions + '</tr>';
           }).join('') || '<tr><td colspan="' + (can.editFinance() ? '7' : '6') + '" style="text-align:center;color:var(--mute)">Belum ada transaksi keuangan pada periode ini.</td></tr>';
 
         var cancelledTx = [];
@@ -9379,7 +9404,7 @@
             + '<td><span class="tag-pill off">' + (it.jenis === 'masuk' ? 'Masuk' : 'Keluar') + '</span></td>'
             + '<td>' + esc(it.keterangan || '—') + (it.dibatalkanOleh ? ' <small style="color:var(--mute)">dibatalkan oleh ' + esc(it.dibatalkanOleh) + '</small>' : '') + '</td>'
             + '<td>' + rp(it.nominal) + '</td>'
-            + '<td class="no-print"><button class="btn sm" data-act="' + (entry.sumber === 'konsumsi' ? 'restore-kas-expense' : 'restore-finance-transaction') + '" data-key="' + esc(it.id) + '">Pulihkan</button></td></tr>';
+            + '<td class="no-print"><div style="display:flex;gap:6px"><button class="btn sm" data-act="' + (entry.sumber === 'konsumsi' ? 'restore-kas-expense' : 'restore-finance-transaction') + '" data-key="' + esc(it.id) + '">Pulihkan</button><button class="btn sm danger" data-act="' + (entry.sumber === 'konsumsi' ? 'purge-kas-expense' : 'purge-finance-transaction') + '" data-key="' + esc(it.id) + '">Hapus</button></div></td></tr>';
         }).join('');
         var cancelledBlock = cancelledRows
           ? '<h3 style="margin:14px 0 6px">Transaksi Dibatalkan (' + cancelledTx.length + ')</h3>'
@@ -10916,6 +10941,33 @@
             saveApp(['financialTransactions', 'auditLog']);
             return renderLaporan();
           }
+          if (act === 'purge-kas-expense' || act === 'purge-finance-transaction') {
+            if (!can.editFinance()) return;
+            var isKasPurge = act === 'purge-kas-expense';
+            var purgeArr = isKasPurge ? (APP.kasPengeluaran || []) : (APP.financialTransactions || []);
+            var purgeItem = purgeArr.find(function (item) { return item.id === D.key; });
+            if (!purgeItem || !txIsCancelled(purgeItem)) return;
+            openDlg('<div class="dh"><div><h2>Hapus permanen transaksi?</h2><p>Tindakan ini <b>TIDAK bisa dibatalkan</b> — data transaksi beserta riwayatnya akan dihapus selamanya dari buku besar.</p></div><button class="x" data-close>&times;</button></div>'
+              + '<div class="db"><p>' + esc(tglShort(purgeItem.tanggal) || '—') + ' &middot; ' + (purgeItem.dana === 'dansos' ? 'Dana Sosial' : 'Kas') + ' &middot; <b>' + rp(purgeItem.nominal) + '</b><br>' + esc(purgeItem.keterangan || '') + '</p></div>'
+              + '<div class="df"><button class="btn" data-close>Kembali</button><button class="btn danger" data-act="confirm-' + act + '" data-key="' + esc(purgeItem.id) + '">Ya, Hapus Permanen</button></div>');
+            return;
+          }
+          if (act === 'confirm-purge-kas-expense' || act === 'confirm-purge-finance-transaction') {
+            if (!can.editFinance()) return;
+            var isKasGone = act === 'confirm-purge-kas-expense';
+            var goneArr = isKasGone ? APP.kasPengeluaran : APP.financialTransactions;
+            var goneIdx = (goneArr || []).findIndex(function (item) { return item.id === D.key; });
+            if (goneIdx < 0) return;
+            var gone = goneArr[goneIdx];
+            if (!txIsCancelled(gone)) return;
+            var goneDesc = rp(gone.nominal) + ' — ' + (gone.keterangan || 'transaksi') + ' (' + (gone.tanggal || '') + ')';
+            try { if (typeof deleteStoredImage === 'function') { deleteStoredImage(gone); if (gone.bukti) deleteStoredImage(gone.bukti); } } catch (e) { }
+            goneArr.splice(goneIdx, 1);
+            logAppAudit(isKasGone ? 'kas-hapus' : 'transaksi-hapus', 'Transaksi dihapus permanen (sebelumnya dibatalkan): ' + goneDesc);
+            saveApp([isKasGone ? 'kasPengeluaran' : 'financialTransactions', 'auditLog']);
+            closeDlg();
+            return renderLaporan();
+          }
           if (act === 'view-tx-riwayat') {
             var riwayatItem = (APP.financialTransactions || []).find(function (item) { return item.id === D.key; })
               || (APP.kasPengeluaran || []).find(function (item) { return item.id === D.key; });
@@ -11265,29 +11317,66 @@
             participantToRename.nama = participantName;
             saveApp(['arisan']); closeDlg(); renderArisan(); return;
           }
-          if (act === 'add-arisan-participants') {
-            if (!can.editArisanSettings() || APP.arisan.drawn) return;
-            var addCounts = $$('.ar-add-count');
-            var customNames = {};
-            $$('.ar-add-name').forEach(function (input) { customNames[input.dataset.personId] = input.value.trim(); });
-            var additions = [];
-            var requestedTotal = 0;
-            for (var addIndex = 0; addIndex < addCounts.length; addIndex++) {
-              var count = parseInt(addCounts[addIndex].value, 10) || 0;
-              if (count < 0 || count > 100) { $('#arisanAddErr').textContent = 'Jumlah tiap nama harus antara 0 sampai 100.'; return; }
-              requestedTotal += count;
-              if (count) {
-                var personId = addCounts[addIndex].dataset.personId;
-                var person = S.people.find(function (p) { return p.id === personId; });
-                if (!person || isDeceased(person)) continue;
-                for (var copyIndex = 0; copyIndex < count; copyIndex++) additions.push(person);
+          if (act === 'ar-add-row') {
+            var arPersonSel = $('#arAddPerson'), arCountIn = $('#arAddCount'), arCustomIn = $('#arAddCustom'), arTbody = $('#arAddRows');
+            if (!arPersonSel || !arCountIn || !arTbody) return;
+            var arCount = parseInt(arCountIn.value, 10) || 0;
+            if (arCount < 1 || arCount > 100) { $('#arisanAddErr').textContent = 'Jumlah tiket harus antara 1 sampai 100.'; return; }
+            var arPerson = S.people.find(function (p) { return p.id === arPersonSel.value; });
+            if (!arPerson || isDeceased(arPerson)) { $('#arisanAddErr').textContent = 'Pilih nama peserta yang masih hidup.'; return; }
+            $('#arisanAddErr').textContent = '';
+            var arEmpty = $('#arAddEmpty'); if (arEmpty) arEmpty.remove();
+            var arCustomName = arCustomIn ? arCustomIn.value.trim() : '';
+            var arSt = status(arPerson);
+            var arBaseLabel = labelNama(arPerson) + (binOf(arPerson) ? ' ' + binOf(arPerson) : '') + (arSt !== 'trah' ? ' [' + ST[arSt] + ']' : '');
+            var arRowKey = uid('arow');
+            var tr = document.createElement('tr');
+            tr.dataset.rowKey = arRowKey; tr.dataset.personId = arPerson.id; tr.dataset.count = arCount; tr.dataset.customName = arCustomName;
+            var tdName = document.createElement('td');
+            var bName = document.createElement('b'); bName.textContent = arCustomName || arBaseLabel; tdName.appendChild(bName);
+            if (arCustomName) { var small = document.createElement('small'); small.style.color = 'var(--mute)'; small.textContent = ' Asal: ' + arPerson.nama; tdName.appendChild(small); }
+            var tdCount = document.createElement('td'); tdCount.textContent = arCount;
+            var tdCustom = document.createElement('td'); tdCustom.textContent = arCustomName || '—';
+            var tdAct = document.createElement('td');
+            var btnDel = document.createElement('button'); btnDel.className = 'btn sm danger'; btnDel.dataset.act = 'ar-add-row-remove'; btnDel.dataset.key = arRowKey; btnDel.textContent = 'Hapus';
+            tdAct.appendChild(btnDel);
+            tr.appendChild(tdName); tr.appendChild(tdCount); tr.appendChild(tdCustom); tr.appendChild(tdAct);
+            arTbody.appendChild(tr);
+            if (arCountIn) arCountIn.value = '1';
+            if (arCustomIn) arCustomIn.value = '';
+            return;
+          }
+          if (act === 'ar-add-row-remove') {
+            var arRow = $('#arAddRows tr[data-row-key="' + CSS.escape(D.key) + '"]');
+            if (arRow) {
+              arRow.remove();
+              if (!$('#arAddRows tr[data-person-id]')) {
+                var et = document.createElement('tr'); et.id = 'arAddEmpty';
+                et.innerHTML = '<td colspan="4" style="text-align:center;color:var(--mute)">Belum ada peserta — tambahkan lewat formulir di bawah.</td>';
+                $('#arAddRows').appendChild(et);
               }
             }
-            if (!requestedTotal) { $('#arisanAddErr').textContent = 'Pilih setidaknya satu nama dengan mengisi jumlah tiket.'; return; }
-            additions.forEach(function (person) {
+            return;
+          }
+          if (act === 'add-arisan-participants') {
+            if (!can.editArisanSettings() || APP.arisan.drawn) return;
+            var addRows = $$('#arAddRows tr[data-person-id]');
+            var additions = [];
+            var requestedTotal = 0;
+            addRows.forEach(function (row) {
+              var count = parseInt(row.dataset.count, 10) || 0;
+              requestedTotal += count;
+              var person = S.people.find(function (p) { return p.id === row.dataset.personId; });
+              if (!person || isDeceased(person)) return;
+              var st = status(person);
+              var baseLabel = labelNama(person) + (binOf(person) ? ' ' + binOf(person) : '') + (st !== 'trah' ? ' [' + ST[st] + ']' : '');
+              for (var copyIndex = 0; copyIndex < count; copyIndex++) additions.push({ person: person, customName: row.dataset.customName || '', baseLabel: baseLabel });
+            });
+            if (!requestedTotal) { $('#arisanAddErr').textContent = 'Tambahkan minimal satu peserta ke daftar.'; return; }
+            additions.forEach(function (item) {
               APP.arisan.participants.push({
-                id: uid('arp'), drawKey: nextArisanDrawKey(), nama: customNames[person.id] || person.nama,
-                silsilahId: person.id, legacyAnggotaId: ''
+                id: uid('arp'), drawKey: nextArisanDrawKey(), nama: item.customName || item.baseLabel,
+                silsilahId: item.person.id, legacyAnggotaId: ''
               });
             });
             saveApp(['arisan']); closeDlg(); renderArisan(); return;
